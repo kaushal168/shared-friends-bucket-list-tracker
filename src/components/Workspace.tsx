@@ -26,6 +26,7 @@ import {
   type GoalDTO,
   type GoalKind,
   type GoalOwner,
+  type GoalPhotoDTO,
   type GoalStatus,
   type UserNames,
 } from "@/lib/types";
@@ -33,7 +34,10 @@ import { BucketListView } from "./BucketListView";
 import { CustomCursor } from "./CustomCursor";
 import { GoalModal } from "./GoalModal";
 import { MemoriesView } from "./MemoriesView";
-import { MemoryStampModal } from "./MemoryStampModal";
+import {
+  MemoryStampModal,
+  type PendingPhotoUpload,
+} from "./MemoryStampModal";
 import {
   resolveSeason,
   SeasonalParticles,
@@ -481,21 +485,90 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
     }
   };
 
-  const handleSaveMemory = async (goalId: number, memoryNote: string) => {
+  const handleSaveMemory = async (
+    goalId: number,
+    memoryNote: string,
+    pendingPhotos: PendingPhotoUpload[]
+  ) => {
     const prevGoals = goals;
     setGoals((prev) =>
       prev.map((g) => (g.id === goalId ? { ...g, memoryNote } : g))
     );
-    try {
-      const res = await fetch(`/api/goals/${goalId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ memoryNote }),
-      });
-      if (!res.ok) throw new Error("Failed");
-    } catch {
+
+    const noteRes = await fetch(`/api/goals/${goalId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ memoryNote }),
+    });
+    if (!noteRes.ok) {
       setGoals(prevGoals);
       showToast("Could not save memory note.");
+      throw new Error("Could not save memory note.");
+    }
+
+    const uploadedPhotos: GoalPhotoDTO[] = [];
+    for (const item of pendingPhotos) {
+      const photoRes = await fetch(`/api/goals/${goalId}/photos`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mimeType: item.mimeType,
+          data: item.base64Data,
+          caption: item.caption,
+        }),
+      });
+      if (!photoRes.ok) {
+        const errData = (await photoRes.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        if (uploadedPhotos.length > 0) {
+          setGoals((prev) =>
+            prev.map((g) =>
+              g.id === goalId
+                ? { ...g, photos: [...(g.photos ?? []), ...uploadedPhotos] }
+                : g
+            )
+          );
+        }
+        throw new Error(errData.error || "Could not upload photo.");
+      }
+      const { photo } = (await photoRes.json()) as { photo: GoalPhotoDTO };
+      uploadedPhotos.push(photo);
+    }
+
+    if (uploadedPhotos.length > 0) {
+      setGoals((prev) =>
+        prev.map((g) =>
+          g.id === goalId
+            ? { ...g, photos: [...(g.photos ?? []), ...uploadedPhotos] }
+            : g
+        )
+      );
+      showToast(
+        `Saved memory with ${uploadedPhotos.length} ${uploadedPhotos.length === 1 ? "photo" : "photos"}!`
+      );
+    }
+  };
+
+  const handleDeletePhoto = async (goalId: number, photoId: number) => {
+    const prevGoals = goals;
+    setGoals((prev) =>
+      prev.map((g) =>
+        g.id === goalId
+          ? {
+              ...g,
+              photos: (g.photos ?? []).filter((p) => p.id !== photoId),
+            }
+          : g
+      )
+    );
+    try {
+      const res = await fetch(`/api/photos/${photoId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed");
+      showToast("Photo removed.");
+    } catch {
+      setGoals(prevGoals);
+      showToast("Could not delete photo, rolled back.");
     }
   };
 
@@ -835,6 +908,7 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
               onToggleShowArchived={handleToggleArchived}
               onOpenMemoryModal={(g) => setMemoryGoal(g)}
               onArchive={handleArchiveGoal}
+              onDeletePhoto={handleDeletePhoto}
             />
           )}
         </div>
@@ -880,9 +954,14 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
       />
 
       <MemoryStampModal
-        goal={memoryGoal}
+        goal={
+          memoryGoal
+            ? (goals.find((g) => g.id === memoryGoal.id) ?? memoryGoal)
+            : null
+        }
         onClose={() => setMemoryGoal(null)}
         onSaveMemory={handleSaveMemory}
+        onDeletePhoto={handleDeletePhoto}
       />
 
       {toast && (

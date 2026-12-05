@@ -43,6 +43,18 @@ export const goalSteps = sqliteTable("goal_steps", {
   sortOrder: integer("sort_order").notNull().default(0),
 });
 
+export const goalPhotos = sqliteTable("goal_photos", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  goalId: integer("goal_id")
+    .notNull()
+    .references(() => goals.id, { onDelete: "cascade" }),
+  mimeType: text("mime_type").notNull(),
+  data: text("data").notNull(),
+  caption: text("caption").notNull().default(""),
+  uploadedBy: text("uploaded_by", { enum: ["user1", "user2"] }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const authAttempts = sqliteTable("auth_attempts", {
   ipHash: text("ip_hash").primaryKey(),
   attempts: integer("attempts").notNull().default(0),

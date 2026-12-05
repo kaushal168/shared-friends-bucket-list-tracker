@@ -25,6 +25,15 @@ export interface GoalStepDTO {
   sortOrder: number;
 }
 
+export interface GoalPhotoDTO {
+  id: number;
+  goalId: number;
+  mimeType: string;
+  caption: string;
+  uploadedBy: AppUser;
+  createdAt: string;
+}
+
 export interface GoalDTO {
   id: number;
   kind: GoalKind;
@@ -45,6 +54,7 @@ export interface GoalDTO {
   createdAt: string;
   updatedAt: string;
   steps: GoalStepDTO[];
+  photos: GoalPhotoDTO[];
 }
 
 export function getOwnerLabel(owner: GoalOwner, names: UserNames): string {

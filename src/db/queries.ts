@@ -1,7 +1,7 @@
 import { asc, desc, eq } from "drizzle-orm";
 import type { AppDatabase } from "./index";
-import { goals, goalSteps } from "./schema";
-import type { GoalDTO, GoalStepDTO } from "@/lib/types";
+import { goalPhotos, goals, goalSteps } from "./schema";
+import type { GoalDTO, GoalPhotoDTO, GoalStepDTO } from "@/lib/types";
 
 export async function listGoalsWithSteps(
   db: AppDatabase,
@@ -24,6 +24,19 @@ export async function listGoalsWithSteps(
     .from(goalSteps)
     .orderBy(asc(goalSteps.sortOrder), asc(goalSteps.id));
 
+  // Explicitly omit `data` so list endpoints never transfer base64 photo payloads
+  const photoRows = await db
+    .select({
+      id: goalPhotos.id,
+      goalId: goalPhotos.goalId,
+      mimeType: goalPhotos.mimeType,
+      caption: goalPhotos.caption,
+      uploadedBy: goalPhotos.uploadedBy,
+      createdAt: goalPhotos.createdAt,
+    })
+    .from(goalPhotos)
+    .orderBy(asc(goalPhotos.createdAt), asc(goalPhotos.id));
+
   const stepsByGoal = new Map<number, GoalStepDTO[]>();
   for (const s of stepRows) {
     const list = stepsByGoal.get(s.goalId) ?? [];
@@ -35,6 +48,20 @@ export async function listGoalsWithSteps(
       sortOrder: s.sortOrder,
     });
     stepsByGoal.set(s.goalId, list);
+  }
+
+  const photosByGoal = new Map<number, GoalPhotoDTO[]>();
+  for (const p of photoRows) {
+    const list = photosByGoal.get(p.goalId) ?? [];
+    list.push({
+      id: p.id,
+      goalId: p.goalId,
+      mimeType: p.mimeType,
+      caption: p.caption,
+      uploadedBy: p.uploadedBy,
+      createdAt: p.createdAt.toISOString(),
+    });
+    photosByGoal.set(p.goalId, list);
   }
 
   return goalRows.map((g) => ({
@@ -57,6 +84,7 @@ export async function listGoalsWithSteps(
     createdAt: g.createdAt.toISOString(),
     updatedAt: g.updatedAt.toISOString(),
     steps: stepsByGoal.get(g.id) ?? [],
+    photos: photosByGoal.get(g.id) ?? [],
   }));
 }
 
@@ -78,6 +106,19 @@ export async function getGoalWithSteps(
     .from(goalSteps)
     .where(eq(goalSteps.goalId, goalId))
     .orderBy(asc(goalSteps.sortOrder), asc(goalSteps.id));
+
+  const photoRows = await db
+    .select({
+      id: goalPhotos.id,
+      goalId: goalPhotos.goalId,
+      mimeType: goalPhotos.mimeType,
+      caption: goalPhotos.caption,
+      uploadedBy: goalPhotos.uploadedBy,
+      createdAt: goalPhotos.createdAt,
+    })
+    .from(goalPhotos)
+    .where(eq(goalPhotos.goalId, goalId))
+    .orderBy(asc(goalPhotos.createdAt), asc(goalPhotos.id));
 
   return {
     id: g.id,
@@ -104,6 +145,14 @@ export async function getGoalWithSteps(
       label: s.label,
       isDone: s.isDone,
       sortOrder: s.sortOrder,
+    })),
+    photos: photoRows.map((p) => ({
+      id: p.id,
+      goalId: p.goalId,
+      mimeType: p.mimeType,
+      caption: p.caption,
+      uploadedBy: p.uploadedBy,
+      createdAt: p.createdAt.toISOString(),
     })),
   };
 }

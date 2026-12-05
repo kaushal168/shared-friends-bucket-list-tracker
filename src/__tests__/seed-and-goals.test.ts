@@ -46,6 +46,17 @@ async function setupMemoryDb() {
     );
   `);
   await client.execute(`
+    CREATE TABLE goal_photos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+      mime_type TEXT NOT NULL,
+      data TEXT NOT NULL,
+      caption TEXT NOT NULL DEFAULT '',
+      uploaded_by TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+  `);
+  await client.execute(`
     CREATE TABLE app_meta (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
