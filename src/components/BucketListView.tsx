@@ -129,7 +129,8 @@ export function BucketListView({
           <button
             type="button"
             onClick={spinAdventure}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-400 via-rose-500 to-fuchsia-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-rose-500/20 transition hover:brightness-105 active:scale-95"
+            className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-2xl px-4 py-2 text-xs font-bold text-white shadow-md transition hover:brightness-110 hover:shadow-lg active:scale-95"
+            style={{ background: "var(--accent-grad)" }}
           >
             <Dices className="h-4 w-4" />
             Spin Next Adventure
@@ -189,7 +190,10 @@ export function BucketListView({
             className="flex flex-col items-start justify-between gap-3 rounded-3xl border border-amber-400/50 bg-gradient-to-r from-amber-400/15 via-rose-500/15 to-violet-500/15 p-4 sm:flex-row sm:items-center"
           >
             <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-rose-500 text-white">
+              <div
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm"
+                style={{ background: "var(--accent-grad)" }}
+              >
                 <Sparkles className="h-5 w-5" />
               </div>
               <div>
