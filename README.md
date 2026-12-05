@@ -1,46 +1,100 @@
-# Orbit — Two Friend's Private Tracker
+# Orbit: Shared Friends & Couples Bucket List Tracker
 
-A colorful, mobile-friendly shared tracker for **timeline goals (1–6+ months)** and **life bucket-list adventures**, hidden behind `Alt+V` (desktop) and a stealth `1.5s` corner long-press (mobile).
+A lively, privacy-first shared space built for **all duos: best friends, platonic soulmates, and couples** who want to track **life bucket-list adventures** and **timeboxed goals** together.
 
-## Security Design
-- **Zero Secrets in Source Code**: Personal passcodes are never stored in code or client JS. Only salted `scrypt` hashes live in `.env.local` / Vercel Environment Variables.
-- **Zero-Leak Public Cover**: Unauthenticated visitors on `/` only receive the minimal Cover Screen; `src/app/page.tsx` checks the `HttpOnly` signed JWT session cookie on the server before querying or rendering any data.
-- **Persistent Serverless Rate Limiting**: Failed unlock attempts are tracked by HMAC-hashed IP inside Turso (`auth_attempts`), surviving Vercel cold starts and concurrent invocations.
-- **One-Time Starter Seed**: Starter goals seed once via `app_meta.seeded = "true"` and will not resurrect if you delete them.
+To everyone else, it looks like a calm, minimalist ambient page (`Orbit Journal`). Press **`Alt + V`** on desktop (or hold the corner emblem for **`1.5s`** on mobile), enter your personal passcode, and the magic happens: your shared, colorful workspace opens up.
+
+---
+
+## See the Magic (`Alt + V` Reveal)
+
+| 1. Unassuming Cover Screen | 2. Press `Alt + V` (or `1.5s` mobile hold) |
+| :---: | :---: |
+| ![Cover Screen](docs/screenshots/cover.png) | ![Secret Passcode Modal](docs/screenshots/unlock-modal.png) |
+
+| 3. Timeline Goals & Horizon Momentum | 4. Life Bucket List & Adventure Spinner |
+| :---: | :---: |
+| ![Timeline Goals](docs/screenshots/timeline.png) | ![Life Bucket List Dark Mode](docs/screenshots/bucket-list.png) |
+
+*(Demo screenshots shown with sample duo **Harry & Sally**; your real names and passcodes live strictly in `.env` / Vercel Environment Variables.)*
+
+---
+
+## Features Built for Two
+
+- **Stealth Zero-Leak Gate**:
+  - Unauthenticated requests only render the Cover Screen with zero goals, names, or secrets in HTML or client JS bundles.
+  - Desktop trigger: `Alt + V` (plus `Ctrl/Cmd + Shift + V` fallback).
+  - Mobile trigger: `1.5s` stealth long-press on the bottom-right corner star (with iOS Safari callout suppression).
+  - Instant **Lock** button clears the `HttpOnly` session cookie immediately.
+- **Real Server-Side Security**:
+  - Salted `crypto.scrypt` verification on Node.js runtime (`timingSafeEqual`).
+  - Persistent rate limiting stored in Turso (`auth_attempts`) using HMAC-SHA256 hashed IPs.
+  - Display names (`USER1_NAME`, `USER2_NAME`) are loaded on the server only after unlocking.
+- **Smart Timeline Goals**:
+  - Custom DatePicker with quick presets (`+2W`, `+1M`, `+3M`, `+6M`, `+1Y`) and calendar popover.
+  - Horizons (`This Month`, `3-Month Sprint`, `6-Month Horizon`, `Longer Horizon 6M+`) calculate automatically from target dates.
+  - Inline add, toggle, and edit milestone checklists with optimistic UI updates.
+  - **Recurring Goals (`+X months`)**: Auto-schedules the next cycle when marked done, with a one-click **Stop repeating** pill.
+  - **"Each of Us" Solo-Split Mode**: Shared goals done individually log your win to **Wins & Memories** and automatically pass the remaining goal to the other person.
+- **Life Bucket List & Wins Wall**:
+  - Color-coded categories, owner & sort filters, **Spin Next Adventure** randomizer, confetti celebrations, and **Memory Stamp** notes.
+- **Lively Visual Polish**:
+  - Auto-seasonal canvas particles (Snow, Petals, Fireflies, Rain, Leaves, or Off).
+  - Custom colored desktop pointer (`user1` vs `user2` gradients) with header toggle.
+  - 3 palette presets (**Warm Sunset**, **Midnight Orbit**, **Matcha Cream**) in both Light and Dark mode, plus mobile PWA support.
+
+---
+
+## Tech Stack
+
+- **Framework**: Next.js (App Router, TypeScript)
+- **Styling & Motion**: Tailwind CSS v4, Framer Motion, Lucide Icons, `canvas-confetti`
+- **Database & ORM**: Turso (`@libsql/client`) + Drizzle ORM
+- **Auth**: Node `crypto.scrypt` + `jose` (`HttpOnly` JWT session cookie)
+
+---
 
 ## Local Setup
 
-1. Generate your salted passcode hashes and session secret:
+1. Clone and install dependencies:
+   ```bash
+   npm install
+   ```
+2. Generate salted passcode hashes and a `SESSION_SECRET`:
    ```bash
    npm run hash-passcode
    ```
-2. Copy `.env.example` to `.env.local` and paste the generated `USER1_PASSCODE_HASH`, `USER2_PASSCODE_HASH`, and `SESSION_SECRET`.
+3. Copy `.env.example` to `.env.local` and fill in your values:
+   - `USER1_NAME` and `USER2_NAME` (your display names)
+   - `USER1_PASSCODE_HASH`, `USER2_PASSCODE_HASH`, and `SESSION_SECRET`
    *(Leave `TURSO_DATABASE_URL` blank locally to use `file:./local.db`.)*
-3. Push the Drizzle schema:
+4. Push the Drizzle schema:
    ```bash
    npm run db:push
    ```
-4. Start the dev server:
+5. Start the dev server:
    ```bash
    npm run dev
    ```
-   - **Desktop unlock**: Press `Alt + V` (or `Ctrl/Cmd + Shift + V`).
-   - **Mobile unlock**: Long-press (`1.5s`) the subtle star emblem in the bottom-right corner.
+   Open `http://localhost:3000` and press `Alt + V` (or long-press the bottom-right corner star on mobile). Starter goals auto-seed once on first unlock via `app_meta`.
+
+---
 
 ## Free Deployment (Turso + Vercel)
 
-1. Create a free database at [Turso](https://turso.tech/) and grab your `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
-2. Push the schema to Turso once from your terminal:
+1. Create a free database on [Turso](https://turso.tech/) (standard `libSQL` engine) and grab `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`.
+2. Push the schema to Turso once from your terminal (with your Turso vars in `.env.local` or exported in your shell):
    ```bash
-   TURSO_DATABASE_URL="libsql://..." TURSO_AUTH_TOKEN="..." npm run db:push
+   npm run db:push
    ```
-3. Push this repo to GitHub and import it on [Vercel](https://vercel.com/) (Hobby free tier).
-4. Add these **Environment Variables** in Vercel Project Settings:
-   - `USER1_NAME` (display name for user 1)
-   - `USER2_NAME` (display name for user 2)
+3. Import this repository on [Vercel](https://vercel.com/) (Hobby free tier) and customize your project name for your private URL.
+4. Add these 7 **Environment Variables** in Vercel Project Settings:
+   - `USER1_NAME`
+   - `USER2_NAME`
    - `USER1_PASSCODE_HASH`
    - `USER2_PASSCODE_HASH`
    - `SESSION_SECRET`
    - `TURSO_DATABASE_URL`
    - `TURSO_AUTH_TOKEN`
-5. Deploy! On your phone, open the URL in Safari/Chrome and use **Add to Home Screen** for a native PWA feel.
+5. Deploy! On your phone, open the URL in Safari or Chrome and use **Add to Home Screen** for a native PWA feel.
