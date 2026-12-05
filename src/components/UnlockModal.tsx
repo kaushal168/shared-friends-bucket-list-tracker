@@ -58,6 +58,7 @@ interface UnlockModalProps {
   onClose: () => void;
   appMode?: AppMode;
   initialRoomCode?: string;
+  initialView?: "unlock" | "create";
 }
 
 type ModalView = "unlock" | "create" | "recover" | "created";
@@ -67,12 +68,16 @@ export function UnlockModal({
   onClose,
   appMode = "single",
   initialRoomCode,
+  initialView = "unlock",
 }: UnlockModalProps) {
   const router = useRouter();
   const passcodeInputRef = useRef<HTMLInputElement | null>(null);
   const roomInputRef = useRef<HTMLInputElement | null>(null);
 
   const isMulti = appMode === "multi";
+  const invitedRoomSlug = isMulti
+    ? initialRoomCode?.trim().toLowerCase() ?? ""
+    : "";
 
   const [view, setView] = useState<ModalView>("unlock");
   const [roomCode, setRoomCode] = useState("");
@@ -107,7 +112,7 @@ export function UnlockModal({
   useEffect(() => {
     if (!open) return;
 
-    setView("unlock");
+    setView(isMulti && initialView === "create" ? "create" : "unlock");
     setPasscode("");
     setShowPasscode(false);
     setError(null);
@@ -115,7 +120,7 @@ export function UnlockModal({
     setCopiedKey(false);
     setCopiedInvite(false);
 
-    let prefill = initialRoomCode?.trim().toLowerCase() ?? "";
+    let prefill = invitedRoomSlug;
     if (!prefill && isMulti && typeof window !== "undefined") {
       prefill =
         window.localStorage.getItem(LAST_ROOM_STORAGE_KEY)?.trim() ?? "";
@@ -133,14 +138,14 @@ export function UnlockModal({
     setRecoverPasscode2("");
 
     const t = window.setTimeout(() => {
-      if (isMulti && !prefill) {
+      if (isMulti && !prefill && initialView !== "create") {
         roomInputRef.current?.focus();
-      } else {
+      } else if (initialView !== "create") {
         passcodeInputRef.current?.focus();
       }
     }, 60);
     return () => window.clearTimeout(t);
-  }, [open, initialRoomCode, isMulti]);
+  }, [open, invitedRoomSlug, initialView, isMulti]);
 
   const handleClose = () => {
     if (view === "created") {
@@ -411,6 +416,16 @@ export function UnlockModal({
 
             {view === "unlock" && (
               <form onSubmit={handleUnlockSubmit} className="mt-5 space-y-3.5">
+                {invitedRoomSlug && (
+                  <p className="rounded-2xl border border-violet-300/50 bg-violet-500/10 px-3.5 py-2.5 text-xs text-violet-800 dark:border-violet-400/20 dark:bg-violet-500/15 dark:text-violet-200">
+                    Joining{" "}
+                    <span className="font-mono font-semibold">
+                      {invitedRoomSlug}
+                    </span>
+                    . Enter your passcode below.
+                  </p>
+                )}
+
                 {isMulti && (
                   <div className="relative">
                     <Hash className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />

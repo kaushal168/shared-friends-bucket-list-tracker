@@ -22,17 +22,44 @@ export function CoverScreen({
   appMode = "single",
   initialRoomCode,
 }: CoverScreenProps) {
+  const isMulti = appMode === "multi";
   const [modalOpen, setModalOpen] = useState(
-    appMode === "multi" && Boolean(initialRoomCode?.trim()),
+    isMulti && Boolean(initialRoomCode?.trim()),
   );
+  const [modalView, setModalView] = useState<"unlock" | "create">("unlock");
   const [showHoldRing, setShowHoldRing] = useState(false);
   const [quoteIdx, setQuoteIdx] = useState(0);
 
   const revealTimerRef = useRef<number | null>(null);
   const unlockTimerRef = useRef<number | null>(null);
 
+  const openModal = (nextView: "unlock" | "create") => {
+    setModalView(nextView);
+    setModalOpen(true);
+  };
+
   useEffect(() => {
     setQuoteIdx(new Date().getDate() % AMBIENT_LINES.length);
+
+    try {
+      const savedTheme = window.localStorage.getItem("orbit-theme");
+      const prefersDark = window.matchMedia(
+        "(prefers-color-scheme: dark)",
+      ).matches;
+      const isDark = savedTheme ? savedTheme === "dark" : prefersDark;
+      document.documentElement.classList.toggle("dark", isDark);
+
+      const savedPalette = window.localStorage.getItem("orbit-palette");
+      const palette =
+        savedPalette === "sunset" ||
+        savedPalette === "orbit" ||
+        savedPalette === "matcha"
+          ? savedPalette
+          : "sunset";
+      document.documentElement.setAttribute("data-palette", palette);
+    } catch {
+      // Ignore storage access errors
+    }
   }, []);
 
   useEffect(() => {
@@ -45,7 +72,7 @@ export function CoverScreen({
 
       if (isAltTrigger || isFallbackTrigger) {
         e.preventDefault();
-        setModalOpen(true);
+        openModal("unlock");
       }
     };
 
@@ -86,7 +113,7 @@ export function CoverScreen({
           // Ignore vibration restrictions
         }
       }
-      setModalOpen(true);
+      openModal("unlock");
     }, 1500);
   };
 
@@ -96,18 +123,30 @@ export function CoverScreen({
       <CustomCursor variant="cover" />
       {/* Ambient background blobs */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
-        <div className="absolute -left-24 -top-24 h-80 w-80 rounded-full bg-rose-300/25 blur-3xl dark:bg-rose-500/15" />
-        <div className="absolute -bottom-24 -right-24 h-96 w-96 rounded-full bg-violet-300/25 blur-3xl dark:bg-violet-500/15" />
-        <div className="absolute left-1/2 top-1/3 h-72 w-72 -translate-x-1/2 rounded-full bg-amber-200/20 blur-3xl dark:bg-emerald-500/10" />
+        <div
+          className="absolute -left-24 -top-24 h-80 w-80 rounded-full blur-3xl transition-colors duration-500"
+          style={{ backgroundColor: "var(--blob-1)" }}
+        />
+        <div
+          className="absolute -bottom-24 -right-24 h-96 w-96 rounded-full blur-3xl transition-colors duration-500"
+          style={{ backgroundColor: "var(--blob-2)" }}
+        />
+        <div
+          className="absolute left-1/2 top-1/3 h-72 w-72 -translate-x-1/2 rounded-full blur-3xl transition-colors duration-500"
+          style={{ backgroundColor: "var(--blob-3)" }}
+        />
       </div>
 
       <motion.div
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: "easeOut" }}
-        className="relative z-10 max-w-md text-center"
+        className={`relative z-10 text-center ${isMulti ? "max-w-lg" : "max-w-md"}`}
       >
-        <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-400 via-violet-500 to-emerald-400 p-[2px] shadow-lg shadow-rose-500/10">
+        <div
+          className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-2xl p-[2px] shadow-lg shadow-rose-500/10"
+          style={{ background: "var(--accent-grad)" }}
+        >
           <div className="flex h-full w-full items-center justify-center rounded-[14px] bg-[#FFFBF5] dark:bg-[#0F0D17]">
             <svg
               viewBox="0 0 32 32"
@@ -129,26 +168,53 @@ export function CoverScreen({
         </div>
 
         <p className="font-display text-xs font-semibold uppercase tracking-[0.26em] text-zinc-400 dark:text-zinc-500">
-          Orbit Journal
+          {isMulti ? "Orbit for Two" : "Orbit Journal"}
         </p>
         <h1 className="font-display mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
-          Horizons &amp; Quiet Notes
+          {isMulti
+            ? "Plans You Make Together, Memories You Keep"
+            : "Horizons & Quiet Notes"}
         </h1>
         <p className="mt-4 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-base">
-          {AMBIENT_LINES[quoteIdx]}
+          {isMulti
+            ? "A quiet private space for two people to track timeline goals, spin up bucket list ideas, and save photos from the moments you finish."
+            : AMBIENT_LINES[quoteIdx]}
         </p>
 
-        {appMode === "multi" && (
-          <div className="mt-7 flex flex-col items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setModalOpen(true)}
-              className="rounded-full border border-zinc-200/80 bg-white/80 px-5 py-2 text-xs font-semibold tracking-wide text-zinc-700 shadow-sm backdrop-blur transition hover:border-violet-300 hover:bg-white hover:text-violet-700 dark:border-white/10 dark:bg-white/10 dark:text-zinc-200 dark:hover:border-violet-400/40 dark:hover:bg-white/15"
-            >
-              Open or Create a Room
-            </button>
+        {isMulti && (
+          <div className="mt-6 flex flex-col items-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+              <span className="rounded-full border border-zinc-200/80 bg-white/70 px-3 py-1 dark:border-white/10 dark:bg-white/5">
+                Timeline &amp; Horizons
+              </span>
+              <span className="rounded-full border border-zinc-200/80 bg-white/70 px-3 py-1 dark:border-white/10 dark:bg-white/5">
+                Adventure Spinner
+              </span>
+              <span className="rounded-full border border-zinc-200/80 bg-white/70 px-3 py-1 dark:border-white/10 dark:bg-white/5">
+                Memory Photo Gallery
+              </span>
+            </div>
+
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => openModal("create")}
+                className="cursor-pointer rounded-full px-5 py-2.5 text-xs font-bold tracking-wide text-white shadow-md transition hover:brightness-110 hover:shadow-lg active:scale-[0.98]"
+                style={{ background: "var(--accent-grad)" }}
+              >
+                Create Your Room
+              </button>
+              <button
+                type="button"
+                onClick={() => openModal("unlock")}
+                className="cursor-pointer rounded-full border border-zinc-200/80 bg-white/80 px-5 py-2.5 text-xs font-semibold tracking-wide text-zinc-700 shadow-sm backdrop-blur transition hover:border-zinc-300 hover:bg-white hover:text-zinc-900 dark:border-white/10 dark:bg-white/10 dark:text-zinc-200 dark:hover:border-white/20 dark:hover:bg-white/15 dark:hover:text-white"
+              >
+                Already Have a Room
+              </button>
+            </div>
+
             <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
-              Private two-person spaces · Alt+V or tap above
+              Private by design · Backup or delete your room anytime · No sign-ups, emails, or feeds.
             </p>
           </div>
         )}
@@ -210,6 +276,7 @@ export function CoverScreen({
         onClose={() => setModalOpen(false)}
         appMode={appMode}
         initialRoomCode={initialRoomCode}
+        initialView={modalView}
       />
     </main>
   );
