@@ -7,12 +7,6 @@ import { CustomCursor } from "./CustomCursor";
 import { SeasonalParticles } from "./SeasonalParticles";
 import { UnlockModal } from "./UnlockModal";
 
-const AMBIENT_LINES = [
-  "Small steps turn distant horizons into familiar ground.",
-  "Collect moments, keep your curiosity loud, move at your own pace.",
-  "Every quiet plan eventually becomes a story worth telling.",
-];
-
 interface CoverScreenProps {
   appMode?: AppMode;
   initialRoomCode?: string;
@@ -28,7 +22,6 @@ export function CoverScreen({
   );
   const [modalView, setModalView] = useState<"unlock" | "create">("unlock");
   const [showHoldRing, setShowHoldRing] = useState(false);
-  const [quoteIdx, setQuoteIdx] = useState(0);
 
   const revealTimerRef = useRef<number | null>(null);
   const unlockTimerRef = useRef<number | null>(null);
@@ -39,8 +32,6 @@ export function CoverScreen({
   };
 
   useEffect(() => {
-    setQuoteIdx(new Date().getDate() % AMBIENT_LINES.length);
-
     try {
       const savedTheme = window.localStorage.getItem("orbit-theme");
       const prefersDark = window.matchMedia(
@@ -118,7 +109,7 @@ export function CoverScreen({
   };
 
   return (
-    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[var(--bg-canvas)] px-6 text-zinc-900 dark:text-zinc-100">
+    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[var(--bg-canvas)] px-6 py-16 text-zinc-900 dark:text-zinc-100">
       <SeasonalParticles preset="auto" />
       <CustomCursor variant="cover" />
       {/* Ambient background blobs */}
@@ -168,34 +159,22 @@ export function CoverScreen({
         </div>
 
         <p className="font-display text-xs font-semibold uppercase tracking-[0.26em] text-zinc-400 dark:text-zinc-500">
-          {isMulti ? "Orbit for Two" : "Orbit Journal"}
+          Orbit for Two
         </p>
         <h1 className="font-display mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
           {isMulti
             ? "Plans You Make Together, Memories You Keep"
-            : "Horizons & Quiet Notes"}
+            : "Always and Forever"}
         </h1>
         <p className="mt-4 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-base">
           {isMulti
             ? "A quiet private space for two people to track timeline goals, spin up bucket list ideas, and save photos from the moments you finish."
-            : AMBIENT_LINES[quoteIdx]}
+            : "Plans we make together, memories we keep."}
         </p>
 
         {isMulti && (
-          <div className="mt-6 flex flex-col items-center gap-4">
-            <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-              <span className="rounded-full border border-zinc-200/80 bg-white/70 px-3 py-1 dark:border-white/10 dark:bg-white/5">
-                Timeline &amp; Horizons
-              </span>
-              <span className="rounded-full border border-zinc-200/80 bg-white/70 px-3 py-1 dark:border-white/10 dark:bg-white/5">
-                Adventure Spinner
-              </span>
-              <span className="rounded-full border border-zinc-200/80 bg-white/70 px-3 py-1 dark:border-white/10 dark:bg-white/5">
-                Memory Photo Gallery
-              </span>
-            </div>
-
-            <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+          <div className="mt-7 flex flex-col items-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={() => openModal("create")}
@@ -213,12 +192,18 @@ export function CoverScreen({
               </button>
             </div>
 
-            <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+            <p className="text-[11px] leading-relaxed text-zinc-400 dark:text-zinc-500">
               Private by design · Backup or delete your room anytime · No sign-ups, emails, or feeds.
             </p>
           </div>
         )}
       </motion.div>
+
+      {!isMulti && (
+        <p className="pointer-events-none fixed inset-x-0 bottom-7 z-10 select-none px-20 text-center text-[11px] leading-relaxed text-zinc-400/80 dark:text-zinc-500/80">
+          Nothing to see here, unless you know where to look.
+        </p>
+      )}
 
       {/* Subtle corner emblem: decorative on desktop, stealth 1.5s long-press on mobile */}
       <button
