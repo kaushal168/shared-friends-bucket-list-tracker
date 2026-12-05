@@ -1,0 +1,17 @@
+{
+  "name": "Orbit: Notes & Horizons",
+  "short_name": "Orbit",
+  "description": "A minimal ambient space for horizons and ideas.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFBF5",
+  "theme_color": "#FF6B6B",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

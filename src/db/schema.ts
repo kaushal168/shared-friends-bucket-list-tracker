@@ -1,0 +1,56 @@
+import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const goals = sqliteTable("goals", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind", { enum: ["timeline", "bucket"] }).notNull(),
+  title: text("title").notNull(),
+  notes: text("notes").notNull().default(""),
+  category: text("category", {
+    enum: ["travel", "food", "creative", "growth", "chaos", "health"],
+  }).notNull(),
+  horizon: text("horizon", {
+    enum: ["this_month", "3_months", "6_months", "this_year"],
+  }),
+  targetDate: text("target_date"),
+  owner: text("owner", { enum: ["both", "user1", "user2"] })
+    .notNull()
+    .default("both"),
+  completionMode: text("completion_mode", { enum: ["together", "each"] })
+    .notNull()
+    .default("together"),
+  recurMonths: integer("recur_months"),
+  status: text("status", { enum: ["dreaming", "in_progress", "done"] })
+    .notNull()
+    .default("dreaming"),
+  isArchived: integer("is_archived", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  createdBy: text("created_by", { enum: ["user1", "user2"] }).notNull(),
+  completedBy: text("completed_by", { enum: ["user1", "user2"] }),
+  completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+  memoryNote: text("memory_note"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const goalSteps = sqliteTable("goal_steps", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  goalId: integer("goal_id")
+    .notNull()
+    .references(() => goals.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  isDone: integer("is_done", { mode: "boolean" }).notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+export const authAttempts = sqliteTable("auth_attempts", {
+  ipHash: text("ip_hash").primaryKey(),
+  attempts: integer("attempts").notNull().default(0),
+  lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const appMeta = sqliteTable("app_meta", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});

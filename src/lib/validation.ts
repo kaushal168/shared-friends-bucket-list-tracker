@@ -1,0 +1,70 @@
+import type {
+  CompletionMode,
+  GoalCategory,
+  GoalHorizon,
+  GoalKind,
+  GoalOwner,
+  GoalStatus,
+} from "./types";
+
+const KINDS = new Set<GoalKind>(["timeline", "bucket"]);
+const CATEGORIES = new Set<GoalCategory>([
+  "travel",
+  "food",
+  "creative",
+  "growth",
+  "chaos",
+  "health",
+]);
+const HORIZONS = new Set<GoalHorizon>([
+  "this_month",
+  "3_months",
+  "6_months",
+  "this_year",
+]);
+const OWNERS = new Set<GoalOwner>(["both", "user1", "user2"]);
+const STATUSES = new Set<GoalStatus>(["dreaming", "in_progress", "done"]);
+const COMPLETION_MODES = new Set<CompletionMode>(["together", "each"]);
+
+export function isGoalKind(v: unknown): v is GoalKind {
+  return typeof v === "string" && KINDS.has(v as GoalKind);
+}
+
+export function isGoalCategory(v: unknown): v is GoalCategory {
+  return typeof v === "string" && CATEGORIES.has(v as GoalCategory);
+}
+
+export function isGoalHorizon(v: unknown): v is GoalHorizon {
+  return typeof v === "string" && HORIZONS.has(v as GoalHorizon);
+}
+
+export function isGoalOwner(v: unknown): v is GoalOwner {
+  return typeof v === "string" && OWNERS.has(v as GoalOwner);
+}
+
+export function isGoalStatus(v: unknown): v is GoalStatus {
+  return typeof v === "string" && STATUSES.has(v as GoalStatus);
+}
+
+export function isCompletionMode(v: unknown): v is CompletionMode {
+  return typeof v === "string" && COMPLETION_MODES.has(v as CompletionMode);
+}
+
+export function sanitizeRecurMonths(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const num = Number(v);
+  if (!Number.isInteger(num) || num < 1 || num > 36) return null;
+  return num;
+}
+
+export function sanitizeText(v: unknown, maxLength: number): string {
+  if (typeof v !== "string") return "";
+  return v.trim().slice(0, maxLength);
+}
+
+export function sanitizeDate(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const trimmed = v.trim();
+  if (!trimmed) return null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
+}

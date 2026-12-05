@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root,
+[data-palette="sunset"] {
+  --bg-canvas: #fffbf5;
+  --bg-card: rgba(255, 255, 255, 0.86);
+  --text-primary: #18181b;
+  --text-muted: #52525b;
+  --blob-1: rgba(251, 113, 133, 0.24);
+  --blob-2: rgba(167, 139, 250, 0.22);
+  --blob-3: rgba(251, 191, 36, 0.18);
+  --accent-grad: linear-gradient(135deg, #f43f5e, #d946ef, #7c3aed);
+}
+
+.dark,
+.dark[data-palette="sunset"] {
+  --bg-canvas: #130f1c;
+  --bg-card: rgba(28, 22, 41, 0.86);
+  --text-primary: #fafafa;
+  --text-muted: #a1a1aa;
+  --blob-1: rgba(244, 63, 94, 0.16);
+  --blob-2: rgba(139, 92, 246, 0.16);
+  --blob-3: rgba(245, 158, 11, 0.1);
+  --accent-grad: linear-gradient(135deg, #fb7185, #e879f9, #8b5cf6);
+}
+
+[data-palette="orbit"] {
+  --bg-canvas: #f3f7ff;
+  --bg-card: rgba(255, 255, 255, 0.88);
+  --text-primary: #0f172a;
+  --text-muted: #475569;
+  --blob-1: rgba(56, 189, 248, 0.24);
+  --blob-2: rgba(129, 140, 248, 0.24);
+  --blob-3: rgba(45, 212, 191, 0.18);
+  --accent-grad: linear-gradient(135deg, #0ea5e9, #6366f1, #8b5cf6);
+}
+
+.dark[data-palette="orbit"] {
+  --bg-canvas: #090d1a;
+  --bg-card: rgba(17, 23, 42, 0.88);
+  --text-primary: #f8fafc;
+  --text-muted: #94a3b8;
+  --blob-1: rgba(56, 189, 248, 0.18);
+  --blob-2: rgba(99, 102, 241, 0.2);
+  --blob-3: rgba(20, 184, 166, 0.12);
+  --accent-grad: linear-gradient(135deg, #38bdf8, #818cf8, #a78bfa);
+}
+
+[data-palette="matcha"] {
+  --bg-canvas: #f4faf4;
+  --bg-card: rgba(255, 255, 255, 0.88);
+  --text-primary: #14221a;
+  --text-muted: #4b6355;
+  --blob-1: rgba(52, 211, 153, 0.24);
+  --blob-2: rgba(163, 230, 53, 0.2);
+  --blob-3: rgba(251, 191, 36, 0.18);
+  --accent-grad: linear-gradient(135deg, #10b981, #14b8a6, #84cc16);
+}
+
+.dark[data-palette="matcha"] {
+  --bg-canvas: #0c1712;
+  --bg-card: rgba(18, 34, 27, 0.88);
+  --text-primary: #f0fdf4;
+  --text-muted: #9caea3;
+  --blob-1: rgba(16, 185, 129, 0.18);
+  --blob-2: rgba(132, 204, 22, 0.14);
+  --blob-3: rgba(251, 191, 36, 0.1);
+  --accent-grad: linear-gradient(135deg, #34d399, #2dd4bf, #a3e635);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 240ms ease, color 240ms ease;
+}
+
+.font-display {
+  font-family: var(--font-display), var(--font-sans), ui-sans-serif, sans-serif;
+}
+
+/* Prevents iOS Safari text selection / magnifying glass / callout on stealth long-press */
+.stealth-hold {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+/* Hides native pointer when CustomCursor is active on fine-pointer desktops */
+.custom-cursor-active,
+.custom-cursor-active * {
+  cursor: none !important;
+}
+
+@keyframes cursorRippleExpand {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.cursor-ripple {
+  animation: cursorRippleExpand 380ms ease-out forwards;
+}
