@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
+import type { AppMode } from "@/lib/app-mode";
 import { CustomCursor } from "./CustomCursor";
 import { SeasonalParticles } from "./SeasonalParticles";
 import { UnlockModal } from "./UnlockModal";
@@ -12,8 +13,18 @@ const AMBIENT_LINES = [
   "Every quiet plan eventually becomes a story worth telling.",
 ];
 
-export function CoverScreen() {
-  const [modalOpen, setModalOpen] = useState(false);
+interface CoverScreenProps {
+  appMode?: AppMode;
+  initialRoomCode?: string;
+}
+
+export function CoverScreen({
+  appMode = "single",
+  initialRoomCode,
+}: CoverScreenProps) {
+  const [modalOpen, setModalOpen] = useState(
+    appMode === "multi" && Boolean(initialRoomCode?.trim()),
+  );
   const [showHoldRing, setShowHoldRing] = useState(false);
   const [quoteIdx, setQuoteIdx] = useState(0);
 
@@ -126,6 +137,21 @@ export function CoverScreen() {
         <p className="mt-4 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400 sm:text-base">
           {AMBIENT_LINES[quoteIdx]}
         </p>
+
+        {appMode === "multi" && (
+          <div className="mt-7 flex flex-col items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(true)}
+              className="rounded-full border border-zinc-200/80 bg-white/80 px-5 py-2 text-xs font-semibold tracking-wide text-zinc-700 shadow-sm backdrop-blur transition hover:border-violet-300 hover:bg-white hover:text-violet-700 dark:border-white/10 dark:bg-white/10 dark:text-zinc-200 dark:hover:border-violet-400/40 dark:hover:bg-white/15"
+            >
+              Open or Create a Room
+            </button>
+            <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
+              Private two-person spaces · Alt+V or tap above
+            </p>
+          </div>
+        )}
       </motion.div>
 
       {/* Subtle corner emblem: decorative on desktop, stealth 1.5s long-press on mobile */}
@@ -179,7 +205,12 @@ export function CoverScreen() {
         </svg>
       </button>
 
-      <UnlockModal open={modalOpen} onClose={() => setModalOpen(false)} />
+      <UnlockModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        appMode={appMode}
+        initialRoomCode={initialRoomCode}
+      />
     </main>
   );
 }

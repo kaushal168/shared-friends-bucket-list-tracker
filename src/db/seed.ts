@@ -300,35 +300,10 @@ function formatFutureDate(offsetDays: number, now: Date): string {
   return target.toISOString().slice(0, 10);
 }
 
-export async function ensureSeeded(
+export async function seedStarterGoalsForRoom(
   db: AppDatabase,
-  options?: { forceReset?: boolean }
-): Promise<boolean> {
-  if (options?.forceReset) {
-    await db.delete(goals);
-    await db.delete(appMeta).where(eq(appMeta.key, "seeded"));
-  }
-
-  const existing = await db
-    .select()
-    .from(appMeta)
-    .where(eq(appMeta.key, "seeded"))
-    .limit(1);
-
-  if (existing[0]?.value === "true") {
-    return false;
-  }
-
-  const insertedFlag = await db
-    .insert(appMeta)
-    .values({ key: "seeded", value: "true" })
-    .onConflictDoNothing()
-    .returning();
-
-  if (insertedFlag.length === 0) {
-    return false;
-  }
-
+  roomId: number | null
+): Promise<void> {
   const now = new Date();
 
   for (const item of STARTER_GOALS) {
@@ -346,6 +321,7 @@ export async function ensureSeeded(
     const [created] = await db
       .insert(goals)
       .values({
+        roomId,
         kind: item.kind,
         title: item.title,
         notes: item.notes,
@@ -375,6 +351,37 @@ export async function ensureSeeded(
       );
     }
   }
+}
 
+export async function ensureSeeded(
+  db: AppDatabase,
+  options?: { forceReset?: boolean }
+): Promise<boolean> {
+  if (options?.forceReset) {
+    await db.delete(goals);
+    await db.delete(appMeta).where(eq(appMeta.key, "seeded"));
+  }
+
+  const existing = await db
+    .select()
+    .from(appMeta)
+    .where(eq(appMeta.key, "seeded"))
+    .limit(1);
+
+  if (existing[0]?.value === "true") {
+    return false;
+  }
+
+  const insertedFlag = await db
+    .insert(appMeta)
+    .values({ key: "seeded", value: "true" })
+    .onConflictDoNothing()
+    .returning();
+
+  if (insertedFlag.length === 0) {
+    return false;
+  }
+
+  await seedStarterGoalsForRoom(db, null);
   return true;
 }

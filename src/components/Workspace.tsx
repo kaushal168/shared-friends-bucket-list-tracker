@@ -3,20 +3,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import confetti from "canvas-confetti";
-import { motion } from "framer-motion";
 import {
-  CalendarClock,
   Clock,
   Lock,
   Moon,
   MousePointer2,
   Palette,
   Plus,
+  Settings,
   Snowflake,
   Sparkles,
   Sun,
   Trophy,
 } from "lucide-react";
+import type { AppMode } from "@/lib/app-mode";
 import {
   getOtherUser,
   getOwnerLabel,
@@ -38,6 +38,7 @@ import {
   MemoryStampModal,
   type PendingPhotoUpload,
 } from "./MemoryStampModal";
+import { RoomSettingsModal } from "./RoomSettingsModal";
 import {
   resolveSeason,
   SeasonalParticles,
@@ -46,6 +47,8 @@ import {
 import { TimelineView } from "./TimelineView";
 
 interface WorkspaceProps {
+  appMode?: AppMode;
+  roomSlug?: string;
   user: AppUser;
   userNames: UserNames;
   initialGoals: GoalDTO[];
@@ -74,16 +77,6 @@ function pluralize(count: number, singular: string, plural = `${singular}s`): st
   return `${count} ${count === 1 ? singular : plural}`;
 }
 
-function formatDaysLeft(targetDate: string): string {
-  const target = new Date(`${targetDate}T23:59:59`);
-  const diffDays = Math.ceil(
-    (target.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-  );
-  if (diffDays === 0) return "due today";
-  if (diffDays > 0) return `${diffDays}d left`;
-  return `${Math.abs(diffDays)}d overdue`;
-}
-
 function fireCelebration() {
   try {
     confetti({
@@ -97,8 +90,15 @@ function fireCelebration() {
   }
 }
 
-export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
+export function Workspace({
+  appMode = "single",
+  roomSlug,
+  user,
+  userNames: initialUserNames,
+  initialGoals,
+}: WorkspaceProps) {
   const router = useRouter();
+  const [userNames, setUserNames] = useState<UserNames>(initialUserNames);
   const [goals, setGoals] = useState<GoalDTO[]>(initialGoals);
   const [tab, setTab] = useState<ActiveTab>("timeline");
   const [darkMode, setDarkMode] = useState(false);
@@ -110,6 +110,7 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalDTO | null>(null);
   const [memoryGoal, setMemoryGoal] = useState<GoalDTO | null>(null);
+  const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -578,20 +579,6 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
     const timelineCount = activeTimeline.filter(
       (g) => g.status !== "done"
     ).length;
-    const timelineDone = activeTimeline.filter(
-      (g) => g.status === "done"
-    ).length;
-    const timelinePercent =
-      activeTimeline.length > 0
-        ? Math.round((timelineDone / activeTimeline.length) * 100)
-        : 0;
-
-    const nextDeadline =
-      activeTimeline
-        .filter((g) => g.status !== "done" && Boolean(g.targetDate))
-        .sort((a, b) =>
-          (a.targetDate ?? "").localeCompare(b.targetDate ?? "")
-        )[0] ?? null;
 
     const bucketCount = active.filter(
       (g) => g.kind === "bucket" && g.status !== "done"
@@ -600,10 +587,6 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
 
     return {
       timelineCount,
-      timelineTotal: activeTimeline.length,
-      timelineDone,
-      timelinePercent,
-      nextDeadline,
       bucketCount,
       doneCount,
     };
@@ -613,11 +596,6 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
     PALETTE_OPTIONS.find((p) => p.id === palette) ?? PALETTE_OPTIONS[0];
   const currentSeasonMeta =
     SEASON_OPTIONS.find((s) => s.id === seasonPreset) ?? SEASON_OPTIONS[0];
-
-  const ringRadius = 20;
-  const ringCircumference = 2 * Math.PI * ringRadius;
-  const ringOffset =
-    ringCircumference - (stats.timelinePercent / 100) * ringCircumference;
 
   const badgeInitials = `${(userNames.user1.trim()[0] || "1").toUpperCase()}${(userNames.user2.trim()[0] || "2").toUpperCase()}`;
 
@@ -656,6 +634,11 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
               <h1 className="font-display text-lg font-bold tracking-tight sm:text-xl">
                 Hey {getOwnerLabel(user, userNames)} ✨
               </h1>
+              {appMode === "multi" && roomSlug && (
+                <span className="rounded-full bg-violet-500/10 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
+                  {roomSlug}
+                </span>
+              )}
             </div>
             <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
               {userNames.user1} &amp; {userNames.user2}&apos;s shared orbit:{" "}
@@ -680,7 +663,7 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
                 setEditingGoal(null);
                 setGoalModalOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-rose-500/20 transition hover:brightness-105 active:scale-95"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-rose-500/20 transition hover:brightness-110 hover:shadow-lg active:scale-95"
               style={{ background: "var(--accent-grad)" }}
             >
               <Plus className="h-4 w-4" />
@@ -692,7 +675,7 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
               onClick={cyclePalette}
               aria-label="Switch color palette"
               title={`Palette: ${currentPaletteMeta.label}`}
-              className="inline-flex items-center gap-1.5 rounded-2xl border border-zinc-200/80 bg-white/80 px-2.5 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-zinc-200"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl border border-zinc-200/80 bg-white/80 px-2.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-zinc-300 hover:bg-white hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:border-white/20 dark:hover:bg-white/15 dark:hover:text-white"
             >
               <Palette className="h-3.5 w-3.5" />
               <span
@@ -709,7 +692,7 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
               onClick={cycleSeason}
               aria-label="Switch seasonal particles"
               title={`Particles: ${currentSeasonMeta.label}`}
-              className="inline-flex items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white/80 px-2.5 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-zinc-200"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white/80 px-2.5 py-2 text-xs font-semibold text-zinc-700 transition hover:border-zinc-300 hover:bg-white hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:border-white/20 dark:hover:bg-white/15 dark:hover:text-white"
             >
               <Snowflake className="h-3.5 w-3.5" />
               <span>{currentSeasonMeta.emoji}</span>
@@ -725,10 +708,10 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
                   ? "Colored pointer: On"
                   : "Colored pointer: Off"
               }
-              className={`hidden items-center justify-center rounded-2xl border p-2 transition sm:inline-flex ${
+              className={`hidden cursor-pointer items-center justify-center rounded-2xl border p-2 transition sm:inline-flex ${
                 cursorEnabled
-                  ? "border-violet-400/50 bg-violet-500/15 text-violet-700 dark:text-violet-300"
-                  : "border-zinc-200/80 bg-white/80 text-zinc-500 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400"
+                  ? "border-violet-400/50 bg-violet-500/15 text-violet-700 hover:bg-violet-500/25 dark:text-violet-300 dark:hover:bg-violet-500/25"
+                  : "border-zinc-200/80 bg-white/80 text-zinc-500 hover:border-zinc-300 hover:bg-white hover:text-zinc-800 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:bg-white/15 dark:hover:text-zinc-100"
               }`}
             >
               <MousePointer2 className="h-4 w-4" />
@@ -738,7 +721,7 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
               type="button"
               onClick={toggleTheme}
               aria-label="Toggle theme"
-              className="rounded-2xl border border-zinc-200/80 bg-white/80 p-2 text-zinc-600 transition hover:bg-white dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
+              className="cursor-pointer rounded-2xl border border-zinc-200/80 bg-white/80 p-2 text-zinc-600 transition hover:border-zinc-300 hover:bg-white hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:border-white/20 dark:hover:bg-white/15 dark:hover:text-white"
             >
               {darkMode ? (
                 <Sun className="h-4 w-4" />
@@ -747,97 +730,31 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
               )}
             </button>
 
+            {appMode === "multi" && roomSlug && (
+              <button
+                type="button"
+                onClick={() => setRoomSettingsOpen(true)}
+                aria-label="Room settings"
+                title="Room Settings"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white/80 px-2.5 py-2 text-xs font-semibold text-zinc-600 transition hover:border-zinc-300 hover:bg-white hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:border-white/20 dark:hover:bg-white/15 dark:hover:text-white"
+              >
+                <Settings className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Room</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleLock}
               aria-label="Lock workspace"
               title="Lock Now"
-              className="inline-flex items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white/80 px-3 py-2 text-xs font-semibold text-zinc-600 transition hover:border-rose-300 hover:text-rose-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white/80 px-3 py-2 text-xs font-semibold text-zinc-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
             >
               <Lock className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Lock</span>
             </button>
           </div>
         </header>
-
-        {/* Horizon Momentum Spotlight Banner */}
-        <div className="mt-4 flex flex-col gap-3 rounded-3xl border border-white/60 bg-white/70 px-5 py-3.5 shadow-sm backdrop-blur-xl dark:border-white/10 dark:bg-[#191625]/70 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
-              <svg viewBox="0 0 48 48" className="h-12 w-12 -rotate-90">
-                <circle
-                  cx="24"
-                  cy="24"
-                  r={ringRadius}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeOpacity="0.14"
-                  strokeWidth="4.5"
-                />
-                <motion.circle
-                  cx="24"
-                  cy="24"
-                  r={ringRadius}
-                  fill="none"
-                  stroke="url(#momentumGrad)"
-                  strokeWidth="4.5"
-                  strokeLinecap="round"
-                  strokeDasharray={ringCircumference}
-                  initial={false}
-                  animate={{ strokeDashoffset: ringOffset }}
-                  transition={{ type: "spring", stiffness: 120, damping: 18 }}
-                />
-                <defs>
-                  <linearGradient
-                    id="momentumGrad"
-                    x1="0"
-                    y1="0"
-                    x2="48"
-                    y2="48"
-                  >
-                    <stop offset="0%" stopColor="#FF6B6B" />
-                    <stop offset="100%" stopColor="#20C997" />
-                  </linearGradient>
-                </defs>
-              </svg>
-              <span className="font-display absolute text-[11px] font-bold">
-                {stats.timelinePercent}%
-              </span>
-            </div>
-
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-                Horizon Momentum
-              </p>
-              <p className="font-display text-sm font-bold">
-                {stats.timelineDone} of {stats.timelineTotal} sprint goals
-                completed
-              </p>
-            </div>
-          </div>
-
-          {stats.nextDeadline?.targetDate ? (
-            <button
-              type="button"
-              onClick={() => setTab("timeline")}
-              className="flex items-center gap-2.5 self-start rounded-2xl bg-rose-500/10 px-3.5 py-2 text-left transition hover:bg-rose-500/15 sm:self-auto"
-            >
-              <CalendarClock className="h-4 w-4 shrink-0 text-rose-500" />
-              <div className="text-xs">
-                <span className="font-semibold text-zinc-800 dark:text-zinc-100">
-                  Next up: {stats.nextDeadline.title}
-                </span>
-                <span className="ml-2 rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">
-                  {formatDaysLeft(stats.nextDeadline.targetDate)}
-                </span>
-              </div>
-            </button>
-          ) : (
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Add a target date to a timeline goal to track your next countdown.
-            </p>
-          )}
-        </div>
 
         {/* Desktop Tabs */}
         <nav className="mt-5 hidden gap-2 sm:flex">
@@ -855,7 +772,7 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
               className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-semibold transition ${
                 tab === id
                   ? "bg-zinc-900 text-white shadow-sm dark:bg-white dark:text-zinc-900"
-                  : "bg-white/60 text-zinc-600 hover:bg-white dark:bg-white/5 dark:text-zinc-300"
+                  : "bg-white/60 text-zinc-600 hover:bg-white hover:text-zinc-900 dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
               }`}
             >
               <Icon className="h-4 w-4" />
@@ -963,6 +880,19 @@ export function Workspace({ user, userNames, initialGoals }: WorkspaceProps) {
         onSaveMemory={handleSaveMemory}
         onDeletePhoto={handleDeletePhoto}
       />
+
+      {appMode === "multi" && roomSlug && (
+        <RoomSettingsModal
+          open={roomSettingsOpen}
+          onClose={() => setRoomSettingsOpen(false)}
+          roomSlug={roomSlug}
+          userNames={userNames}
+          onNamesUpdated={(next) => {
+            setUserNames(next);
+            showToast("Room settings updated");
+          }}
+        />
+      )}
 
       {toast && (
         <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-lg dark:bg-white dark:text-zinc-900 sm:bottom-6">

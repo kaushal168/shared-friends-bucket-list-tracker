@@ -15,8 +15,22 @@ async function setupMemoryDb() {
   const { client, db } = createDatabase(":memory:");
   await client.execute("PRAGMA foreign_keys = ON;");
   await client.execute(`
+    CREATE TABLE rooms (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug TEXT NOT NULL UNIQUE,
+      user1_name TEXT NOT NULL,
+      user2_name TEXT NOT NULL,
+      user1_passcode_hash TEXT NOT NULL,
+      user2_passcode_hash TEXT NOT NULL,
+      recovery_key_hash TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      last_active_at INTEGER NOT NULL
+    );
+  `);
+  await client.execute(`
     CREATE TABLE goals (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      room_id INTEGER REFERENCES rooms(id) ON DELETE CASCADE,
       kind TEXT NOT NULL,
       title TEXT NOT NULL,
       notes TEXT NOT NULL DEFAULT '',

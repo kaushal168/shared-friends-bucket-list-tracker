@@ -1,28 +1,81 @@
+import { eq } from "drizzle-orm";
 import { CoverScreen } from "@/components/CoverScreen";
 import { Workspace } from "@/components/Workspace";
 import { getDb } from "@/db";
 import { listGoalsWithSteps } from "@/db/queries";
+import { rooms } from "@/db/schema";
 import { ensureSeeded } from "@/db/seed";
-import { getCurrentSessionUser } from "@/lib/session";
+import { getAppMode } from "@/lib/app-mode";
+import { getCurrentSession } from "@/lib/session";
 import { getUserNames } from "@/lib/user-names";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
-  const user = await getCurrentSessionUser();
+interface HomePageProps {
+  searchParams?: Promise<{ room?: string }>;
+}
 
-  if (!user) {
-    return <CoverScreen />;
+export default async function HomePage({ searchParams }: HomePageProps) {
+  const appMode = getAppMode();
+  const params = searchParams ? await searchParams : {};
+  const initialRoomCode =
+    typeof params?.room === "string" ? params.room : undefined;
+
+  const session = await getCurrentSession();
+
+  if (!session) {
+    return (
+      <CoverScreen appMode={appMode} initialRoomCode={initialRoomCode} />
+    );
   }
 
   const db = await getDb();
+
+  if (appMode === "multi") {
+    if (!session.roomId) {
+      return (
+        <CoverScreen appMode={appMode} initialRoomCode={initialRoomCode} />
+      );
+    }
+
+    const [room] = await db
+      .select({
+        id: rooms.id,
+        slug: rooms.slug,
+        user1Name: rooms.user1Name,
+        user2Name: rooms.user2Name,
+      })
+      .from(rooms)
+      .where(eq(rooms.id, session.roomId))
+      .limit(1);
+
+    if (!room) {
+      return (
+        <CoverScreen appMode={appMode} initialRoomCode={initialRoomCode} />
+      );
+    }
+
+    const initialGoals = await listGoalsWithSteps(db, false, room.id);
+
+    return (
+      <Workspace
+        appMode={appMode}
+        roomSlug={room.slug}
+        user={session.user}
+        userNames={{ user1: room.user1Name, user2: room.user2Name }}
+        initialGoals={initialGoals}
+      />
+    );
+  }
+
   await ensureSeeded(db);
-  const initialGoals = await listGoalsWithSteps(db, false);
+  const initialGoals = await listGoalsWithSteps(db, false, null);
   const userNames = getUserNames();
 
   return (
     <Workspace
-      user={user}
+      appMode={appMode}
+      user={session.user}
       userNames={userNames}
       initialGoals={initialGoals}
     />

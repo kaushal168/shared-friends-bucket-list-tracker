@@ -1,7 +1,20 @@
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
+export const rooms = sqliteTable("rooms", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  slug: text("slug").notNull().unique(),
+  user1Name: text("user1_name").notNull(),
+  user2Name: text("user2_name").notNull(),
+  user1PasscodeHash: text("user1_passcode_hash").notNull(),
+  user2PasscodeHash: text("user2_passcode_hash").notNull(),
+  recoveryKeyHash: text("recovery_key_hash").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  lastActiveAt: integer("last_active_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 export const goals = sqliteTable("goals", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  roomId: integer("room_id").references(() => rooms.id, { onDelete: "cascade" }),
   kind: text("kind", { enum: ["timeline", "bucket"] }).notNull(),
   title: text("title").notNull(),
   notes: text("notes").notNull().default(""),
@@ -60,6 +73,12 @@ export const authAttempts = sqliteTable("auth_attempts", {
   attempts: integer("attempts").notNull().default(0),
   lockedUntil: integer("locked_until", { mode: "timestamp_ms" }),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});
+
+export const roomCreations = sqliteTable("room_creations", {
+  ipHash: text("ip_hash").primaryKey(),
+  count: integer("count").notNull().default(0),
+  windowResetAt: integer("window_reset_at", { mode: "timestamp_ms" }).notNull(),
 });
 
 export const appMeta = sqliteTable("app_meta", {

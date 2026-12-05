@@ -1,16 +1,31 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { goals, goalSteps } from "@/db/schema";
-import { getCurrentSessionUser } from "@/lib/session";
+import { getCurrentSession } from "@/lib/session";
 import { sanitizeText } from "@/lib/validation";
+
+async function verifyGoalOwnership(
+  goalId: number,
+  roomId: number | null
+): Promise<boolean> {
+  const db = await getDb();
+  const roomFilter =
+    roomId === null ? isNull(goals.roomId) : eq(goals.roomId, roomId);
+  const rows = await db
+    .select({ id: goals.id })
+    .from(goals)
+    .where(and(eq(goals.id, goalId), roomFilter))
+    .limit(1);
+  return Boolean(rows[0]);
+}
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string; stepId: string }> }
 ) {
-  const user = await getCurrentSessionUser();
-  if (!user) {
+  const session = await getCurrentSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -24,6 +39,10 @@ export async function PATCH(
     parsedStepId <= 0
   ) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+  }
+
+  if (!(await verifyGoalOwnership(goalId, session.roomId))) {
+    return NextResponse.json({ error: "Goal not found" }, { status: 404 });
   }
 
   let body: { isDone?: unknown; label?: unknown };
@@ -75,8 +94,8 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string; stepId: string }> }
 ) {
-  const user = await getCurrentSessionUser();
-  if (!user) {
+  const session = await getCurrentSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -90,6 +109,10 @@ export async function DELETE(
     parsedStepId <= 0
   ) {
     return NextResponse.json({ error: "Invalid id" }, { status: 400 });
+  }
+
+  if (!(await verifyGoalOwnership(goalId, session.roomId))) {
+    return NextResponse.json({ error: "Goal not found" }, { status: 404 });
   }
 
   const db = await getDb();

@@ -1,10 +1,14 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { getGoalWithSteps } from "@/db/queries";
 import { goals, goalSteps } from "@/db/schema";
-import { getCurrentSessionUser } from "@/lib/session";
-import { addMonthsToDate, computeHorizonFromDate } from "@/lib/types";
+import { getCurrentSession } from "@/lib/session";
+import {
+  addMonthsToDate,
+  computeHorizonFromDate,
+  getOtherUser,
+} from "@/lib/types";
 import {
   isCompletionMode,
   isGoalCategory,
@@ -16,12 +20,16 @@ import {
   sanitizeText,
 } from "@/lib/validation";
 
+function scopeRoom(roomId: number | null) {
+  return roomId === null ? isNull(goals.roomId) : eq(goals.roomId, roomId);
+}
+
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const user = await getCurrentSessionUser();
-  if (!user) {
+  const session = await getCurrentSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -42,7 +50,7 @@ export async function PATCH(
   const existingRows = await db
     .select()
     .from(goals)
-    .where(eq(goals.id, goalId))
+    .where(and(eq(goals.id, goalId), scopeRoom(session.roomId)))
     .limit(1);
   const existing = existingRows[0];
   if (!existing) {
@@ -56,8 +64,6 @@ export async function PATCH(
     .where(eq(goalSteps.goalId, goalId))
     .orderBy(asc(goalSteps.sortOrder), asc(goalSteps.id));
 
-  // Solo split completion: when a "Both of Us" goal in "each" mode is marked done by one friend,
-  // log a personal completed win for the current user and pass the remaining goal to the other friend.
   const isSoloSplit =
     body.status === "done" &&
     existing.status !== "done" &&
@@ -65,24 +71,25 @@ export async function PATCH(
     (existing.completionMode === "each" || body.completeSolo === true);
 
   if (isSoloSplit) {
-    const remainingOwner = user === "user1" ? "user2" : "user1";
+    const remainingOwner = getOtherUser(session.user);
 
     const [splitCompletedRow] = await db
       .insert(goals)
       .values({
+        roomId: session.roomId,
         kind: existing.kind,
         title: existing.title,
         notes: existing.notes,
         category: existing.category,
         horizon: existing.horizon,
         targetDate: existing.targetDate,
-        owner: user,
+        owner: session.user,
         completionMode: "together",
         recurMonths: null,
         status: "done",
         isArchived: false,
         createdBy: existing.createdBy,
-        completedBy: user,
+        completedBy: session.user,
         completedAt: now,
         memoryNote: null,
         createdAt: existing.createdAt,
@@ -108,11 +115,11 @@ export async function PATCH(
         completionMode: "together",
         updatedAt: now,
       })
-      .where(eq(goals.id, goalId));
+      .where(and(eq(goals.id, goalId), scopeRoom(session.roomId)));
 
-    const updatedGoal = await getGoalWithSteps(db, goalId);
+    const updatedGoal = await getGoalWithSteps(db, goalId, session.roomId);
     const splitCompletedGoal = splitCompletedRow
-      ? await getGoalWithSteps(db, splitCompletedRow.id)
+      ? await getGoalWithSteps(db, splitCompletedRow.id, session.roomId)
       : null;
 
     return NextResponse.json({
@@ -192,10 +199,9 @@ export async function PATCH(
   if ("status" in body && isGoalStatus(body.status)) {
     patch.status = body.status;
     if (body.status === "done" && existing.status !== "done") {
-      patch.completedBy = user;
+      patch.completedBy = session.user;
       patch.completedAt = now;
 
-      // Spawn next recurring cycle if recurMonths is configured
       if (
         existing.kind === "timeline" &&
         effectiveRecurMonths &&
@@ -215,6 +221,7 @@ export async function PATCH(
         const [spawned] = await db
           .insert(goals)
           .values({
+            roomId: session.roomId,
             kind: "timeline",
             title: patch.title ?? existing.title,
             notes: patch.notes ?? existing.notes,
@@ -226,7 +233,7 @@ export async function PATCH(
             recurMonths: effectiveRecurMonths,
             status: "dreaming",
             isArchived: false,
-            createdBy: user,
+            createdBy: session.user,
             completedBy: null,
             completedAt: null,
             memoryNote: null,
@@ -247,7 +254,11 @@ export async function PATCH(
         }
 
         if (spawned) {
-          nextRecurringGoal = await getGoalWithSteps(db, spawned.id);
+          nextRecurringGoal = await getGoalWithSteps(
+            db,
+            spawned.id,
+            session.roomId
+          );
         }
       }
     } else if (body.status !== "done" && existing.status === "done") {
@@ -256,8 +267,11 @@ export async function PATCH(
     }
   }
 
-  await db.update(goals).set(patch).where(eq(goals.id, goalId));
-  const updated = await getGoalWithSteps(db, goalId);
+  await db
+    .update(goals)
+    .set(patch)
+    .where(and(eq(goals.id, goalId), scopeRoom(session.roomId)));
+  const updated = await getGoalWithSteps(db, goalId, session.roomId);
 
   return NextResponse.json({
     goal: updated,
@@ -269,8 +283,8 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const user = await getCurrentSessionUser();
-  if (!user) {
+  const session = await getCurrentSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -283,7 +297,7 @@ export async function DELETE(
   const db = await getDb();
   const deleted = await db
     .delete(goals)
-    .where(eq(goals.id, goalId))
+    .where(and(eq(goals.id, goalId), scopeRoom(session.roomId)))
     .returning({ id: goals.id });
 
   if (deleted.length === 0) {

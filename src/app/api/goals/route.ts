@@ -1,8 +1,10 @@
+import { eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { getGoalWithSteps, listGoalsWithSteps } from "@/db/queries";
 import { goals, goalSteps } from "@/db/schema";
-import { getCurrentSessionUser } from "@/lib/session";
+import { MULTI_MODE_LIMITS } from "@/lib/app-mode";
+import { getCurrentSession } from "@/lib/session";
 import { computeHorizonFromDate } from "@/lib/types";
 import {
   isCompletionMode,
@@ -17,8 +19,8 @@ import {
 } from "@/lib/validation";
 
 export async function GET(request: Request) {
-  const user = await getCurrentSessionUser();
-  if (!user) {
+  const session = await getCurrentSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -26,13 +28,13 @@ export async function GET(request: Request) {
   const includeArchived = searchParams.get("archived") === "true";
 
   const db = await getDb();
-  const items = await listGoalsWithSteps(db, includeArchived);
+  const items = await listGoalsWithSteps(db, includeArchived, session.roomId);
   return NextResponse.json({ goals: items });
 }
 
 export async function POST(request: Request) {
-  const user = await getCurrentSessionUser();
-  if (!user) {
+  const session = await getCurrentSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -41,6 +43,24 @@ export async function POST(request: Request) {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  }
+
+  const db = await getDb();
+
+  if (session.mode === "multi" && session.roomId !== null) {
+    const existingCount = await db
+      .select({ id: goals.id })
+      .from(goals)
+      .where(eq(goals.roomId, session.roomId));
+
+    if (existingCount.length >= MULTI_MODE_LIMITS.maxGoalsPerRoom) {
+      return NextResponse.json(
+        {
+          error: `Room limit reached (${MULTI_MODE_LIMITS.maxGoalsPerRoom} goals). Archive or delete old goals first.`,
+        },
+        { status: 400 }
+      );
+    }
   }
 
   const kind = isGoalKind(body.kind) ? body.kind : "timeline";
@@ -76,11 +96,11 @@ export async function POST(request: Request) {
     .slice(0, 15);
 
   const now = new Date();
-  const db = await getDb();
 
   const [created] = await db
     .insert(goals)
     .values({
+      roomId: session.roomId,
       kind,
       title,
       notes,
@@ -92,8 +112,8 @@ export async function POST(request: Request) {
       recurMonths,
       status,
       isArchived: false,
-      createdBy: user,
-      completedBy: status === "done" ? user : null,
+      createdBy: session.user,
+      completedBy: status === "done" ? session.user : null,
       completedAt: status === "done" ? now : null,
       memoryNote: null,
       createdAt: now,
@@ -112,6 +132,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const fullGoal = await getGoalWithSteps(db, created.id);
+  // Keep lint happy if isNull is imported for parity
+  void isNull;
+
+  const fullGoal = await getGoalWithSteps(db, created.id, session.roomId);
   return NextResponse.json({ goal: fullGoal }, { status: 201 });
 }

@@ -1,15 +1,15 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { goalPhotos, goals } from "@/db/schema";
-import { getCurrentSessionUser } from "@/lib/session";
+import { getCurrentSession } from "@/lib/session";
 
 export async function GET(
   _request: Request,
   context: { params: Promise<{ photoId: string }> }
 ) {
-  const user = await getCurrentSessionUser();
-  if (!user) {
+  const session = await getCurrentSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -20,13 +20,19 @@ export async function GET(
   }
 
   const db = await getDb();
+  const roomFilter =
+    session.roomId === null
+      ? isNull(goals.roomId)
+      : eq(goals.roomId, session.roomId);
+
   const rows = await db
     .select({
       mimeType: goalPhotos.mimeType,
       data: goalPhotos.data,
     })
     .from(goalPhotos)
-    .where(eq(goalPhotos.id, parsedId))
+    .innerJoin(goals, eq(goalPhotos.goalId, goals.id))
+    .where(and(eq(goalPhotos.id, parsedId), roomFilter))
     .limit(1);
 
   const photo = rows[0];
@@ -50,8 +56,8 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ photoId: string }> }
 ) {
-  const user = await getCurrentSessionUser();
-  if (!user) {
+  const session = await getCurrentSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -62,22 +68,30 @@ export async function DELETE(
   }
 
   const db = await getDb();
-  const deleted = await db
-    .delete(goalPhotos)
-    .where(eq(goalPhotos.id, parsedId))
-    .returning({ id: goalPhotos.id, goalId: goalPhotos.goalId });
+  const roomFilter =
+    session.roomId === null
+      ? isNull(goals.roomId)
+      : eq(goals.roomId, session.roomId);
 
-  if (deleted.length === 0) {
+  const owned = await db
+    .select({ id: goalPhotos.id, goalId: goalPhotos.goalId })
+    .from(goalPhotos)
+    .innerJoin(goals, eq(goalPhotos.goalId, goals.id))
+    .where(and(eq(goalPhotos.id, parsedId), roomFilter))
+    .limit(1);
+
+  if (!owned[0]) {
     return NextResponse.json({ error: "Photo not found" }, { status: 404 });
   }
 
+  await db.delete(goalPhotos).where(eq(goalPhotos.id, parsedId));
   await db
     .update(goals)
     .set({ updatedAt: new Date() })
-    .where(eq(goals.id, deleted[0].goalId));
+    .where(eq(goals.id, owned[0].goalId));
 
   return NextResponse.json({
     deletedPhotoId: parsedId,
-    goalId: deleted[0].goalId,
+    goalId: owned[0].goalId,
   });
 }

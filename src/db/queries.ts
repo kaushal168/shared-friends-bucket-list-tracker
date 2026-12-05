@@ -1,27 +1,38 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import type { AppDatabase } from "./index";
 import { goalPhotos, goals, goalSteps } from "./schema";
 import type { GoalDTO, GoalPhotoDTO, GoalStepDTO } from "@/lib/types";
 
+function scopeByRoom(roomId: number | null) {
+  return roomId === null ? isNull(goals.roomId) : eq(goals.roomId, roomId);
+}
+
 export async function listGoalsWithSteps(
   db: AppDatabase,
-  includeArchived = false
+  includeArchived = false,
+  roomId: number | null = null
 ): Promise<GoalDTO[]> {
-  const goalRows = includeArchived
-    ? await db.select().from(goals).orderBy(desc(goals.updatedAt))
-    : await db
-        .select()
-        .from(goals)
-        .where(eq(goals.isArchived, false))
-        .orderBy(desc(goals.updatedAt));
+  const roomFilter = scopeByRoom(roomId);
+  const whereClause = includeArchived
+    ? roomFilter
+    : and(roomFilter, eq(goals.isArchived, false));
+
+  const goalRows = await db
+    .select()
+    .from(goals)
+    .where(whereClause)
+    .orderBy(desc(goals.updatedAt));
 
   if (goalRows.length === 0) {
     return [];
   }
 
+  const goalIds = goalRows.map((g) => g.id);
+
   const stepRows = await db
     .select()
     .from(goalSteps)
+    .where(inArray(goalSteps.goalId, goalIds))
     .orderBy(asc(goalSteps.sortOrder), asc(goalSteps.id));
 
   // Explicitly omit `data` so list endpoints never transfer base64 photo payloads
@@ -35,6 +46,7 @@ export async function listGoalsWithSteps(
       createdAt: goalPhotos.createdAt,
     })
     .from(goalPhotos)
+    .where(inArray(goalPhotos.goalId, goalIds))
     .orderBy(asc(goalPhotos.createdAt), asc(goalPhotos.id));
 
   const stepsByGoal = new Map<number, GoalStepDTO[]>();
@@ -90,12 +102,13 @@ export async function listGoalsWithSteps(
 
 export async function getGoalWithSteps(
   db: AppDatabase,
-  goalId: number
+  goalId: number,
+  roomId: number | null = null
 ): Promise<GoalDTO | null> {
   const rows = await db
     .select()
     .from(goals)
-    .where(eq(goals.id, goalId))
+    .where(and(eq(goals.id, goalId), scopeByRoom(roomId)))
     .limit(1);
 
   const g = rows[0];

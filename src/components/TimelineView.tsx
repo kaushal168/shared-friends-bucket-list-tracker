@@ -142,7 +142,7 @@ export function TimelineView({
               className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                 horizonFilter === "all"
                   ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
-                  : "bg-white/80 text-zinc-600 hover:bg-white dark:bg-white/5 dark:text-zinc-300"
+                  : "bg-white/80 text-zinc-600 hover:bg-white hover:text-zinc-900 dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
               }`}
             >
               All Horizons
@@ -155,7 +155,7 @@ export function TimelineView({
                 className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
                   horizonFilter === h
                     ? "bg-gradient-to-r from-rose-500 to-violet-600 text-white shadow-sm"
-                    : "bg-white/80 text-zinc-600 hover:bg-white dark:bg-white/5 dark:text-zinc-300"
+                    : "bg-white/80 text-zinc-600 hover:bg-white hover:text-zinc-900 dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
                 }`}
               >
                 {HORIZON_META[h].label}

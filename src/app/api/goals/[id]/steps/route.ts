@@ -1,16 +1,16 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { goals, goalSteps } from "@/db/schema";
-import { getCurrentSessionUser } from "@/lib/session";
+import { getCurrentSession } from "@/lib/session";
 import { sanitizeText } from "@/lib/validation";
 
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const user = await getCurrentSessionUser();
-  if (!user) {
+  const session = await getCurrentSession();
+  if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -33,10 +33,15 @@ export async function POST(
   }
 
   const db = await getDb();
+  const roomFilter =
+    session.roomId === null
+      ? isNull(goals.roomId)
+      : eq(goals.roomId, session.roomId);
+
   const parent = await db
     .select({ id: goals.id })
     .from(goals)
-    .where(eq(goals.id, goalId))
+    .where(and(eq(goals.id, goalId), roomFilter))
     .limit(1);
 
   if (!parent[0]) {
