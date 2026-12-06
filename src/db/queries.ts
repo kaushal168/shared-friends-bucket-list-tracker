@@ -1,6 +1,6 @@
-import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AppDatabase } from "./index";
-import { goalPhotos, goals, goalSteps } from "./schema";
+import { appMeta, goalPhotos, goals, goalSteps } from "./schema";
 import type { GoalDTO, GoalPhotoDTO, GoalStepDTO } from "@/lib/types";
 
 function scopeByRoom(roomId: number | null) {
@@ -176,4 +176,33 @@ export async function getGoalWithSteps(
       createdAt: p.createdAt.toISOString(),
     })),
   };
+}
+
+const MULTI_VIEWS_META_KEY = "multi_page_views";
+
+export async function getMultiPageViews(db: AppDatabase): Promise<number> {
+  const rows = await db
+    .select({ value: appMeta.value })
+    .from(appMeta)
+    .where(eq(appMeta.key, MULTI_VIEWS_META_KEY))
+    .limit(1);
+
+  const parsed = Number.parseInt(rows[0]?.value ?? "0", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+export async function incrementMultiPageViews(
+  db: AppDatabase
+): Promise<number> {
+  await db
+    .insert(appMeta)
+    .values({ key: MULTI_VIEWS_META_KEY, value: "1" })
+    .onConflictDoUpdate({
+      target: appMeta.key,
+      set: {
+        value: sql`CAST(CAST(COALESCE(NULLIF(${appMeta.value}, ''), '0') AS INTEGER) + 1 AS TEXT)`,
+      },
+    });
+
+  return getMultiPageViews(db);
 }

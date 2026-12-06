@@ -43,10 +43,14 @@ export function CustomCursor({ variant, enabled = true }: CustomCursorProps) {
   const auraRef = useRef<HTMLDivElement | null>(null);
   const targetPos = useRef({ x: -100, y: -100 });
   const auraPos = useRef({ x: -100, y: -100 });
+  const visibleRef = useRef(false);
+  const hoveringRef = useRef(false);
 
   useEffect(() => {
     if (!enabled) {
       setActive(false);
+      visibleRef.current = false;
+      setVisible(false);
       document.documentElement.classList.remove("custom-cursor-active");
       return;
     }
@@ -79,30 +83,69 @@ export function CustomCursor({ variant, enabled = true }: CustomCursorProps) {
 
     let rafId = 0;
 
-    const tick = () => {
-      auraPos.current.x += (targetPos.current.x - auraPos.current.x) * 0.2;
-      auraPos.current.y += (targetPos.current.y - auraPos.current.y) * 0.2;
+    const tickAura = () => {
+      const dx = targetPos.current.x - auraPos.current.x;
+      const dy = targetPos.current.y - auraPos.current.y;
 
-      if (pointerRef.current) {
-        pointerRef.current.style.transform = `translate3d(${targetPos.current.x}px, ${targetPos.current.y}px, 0)`;
-      }
+      auraPos.current.x += dx * 0.24;
+      auraPos.current.y += dy * 0.24;
+
       if (auraRef.current) {
         auraRef.current.style.transform = `translate3d(${auraPos.current.x}px, ${auraPos.current.y}px, 0)`;
       }
 
-      rafId = window.requestAnimationFrame(tick);
+      if (Math.abs(dx) > 0.25 || Math.abs(dy) > 0.25) {
+        rafId = window.requestAnimationFrame(tickAura);
+      } else {
+        auraPos.current.x = targetPos.current.x;
+        auraPos.current.y = targetPos.current.y;
+        if (auraRef.current) {
+          auraRef.current.style.transform = `translate3d(${targetPos.current.x}px, ${targetPos.current.y}px, 0)`;
+        }
+        rafId = 0;
+      }
+    };
+
+    const scheduleAura = () => {
+      if (rafId === 0) {
+        rafId = window.requestAnimationFrame(tickAura);
+      }
     };
 
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== "mouse") return;
-      targetPos.current.x = e.clientX;
-      targetPos.current.y = e.clientY;
-      setVisible(true);
+      const x = e.clientX;
+      const y = e.clientY;
+      targetPos.current.x = x;
+      targetPos.current.y = y;
 
-      const el = (e.target as HTMLElement | null)?.closest(
-        'a, button, input, textarea, select, [role="button"]'
+      // Update arrow pointer synchronously in event handler to avoid 1-frame rAF lag
+      if (pointerRef.current) {
+        pointerRef.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      }
+
+      if (!visibleRef.current) {
+        visibleRef.current = true;
+        auraPos.current.x = x;
+        auraPos.current.y = y;
+        if (auraRef.current) {
+          auraRef.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+        }
+        setVisible(true);
+      } else {
+        scheduleAura();
+      }
+
+      const targetEl = e.target as HTMLElement | null;
+      const isInteractive = Boolean(
+        targetEl?.closest?.(
+          'a, button, input, textarea, select, [role="button"]'
+        )
       );
-      setHovering(Boolean(el));
+      if (isInteractive !== hoveringRef.current) {
+        hoveringRef.current = isInteractive;
+        setHovering(isInteractive);
+      }
     };
 
     const onDown = (e: PointerEvent) => {
@@ -111,22 +154,24 @@ export function CustomCursor({ variant, enabled = true }: CustomCursorProps) {
       setRippleKey((k) => k + 1);
     };
 
-    const onLeave = () => setVisible(false);
+    const onLeave = () => {
+      visibleRef.current = false;
+      setVisible(false);
+    };
 
-    rafId = window.requestAnimationFrame(tick);
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
     document.addEventListener("mouseleave", onLeave);
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerdown", onDown);
       document.removeEventListener("mouseleave", onLeave);
     };
   }, [active]);
 
-  if (!active || !visible) return null;
+  if (!active) return null;
 
   const colors = PALETTE[variant];
   const gradId = `orbit-cursor-${variant}`;
@@ -134,7 +179,8 @@ export function CustomCursor({ variant, enabled = true }: CustomCursorProps) {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[100] overflow-hidden"
+      className="pointer-events-none fixed inset-0 z-[100] overflow-hidden transition-opacity duration-100"
+      style={{ opacity: visible ? 1 : 0 }}
     >
       {/* Click ripple burst */}
       {rippleKey > 0 && (

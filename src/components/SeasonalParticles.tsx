@@ -116,8 +116,9 @@ export function SeasonalParticles({ preset }: SeasonalParticlesProps) {
     const resolved = resolveSeason(preset);
     if (resolved === "off") return;
 
+    // Respect OS reduced-motion on automatic defaults, but honor explicit manual preset picks
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (motionQuery.matches) return;
+    if (preset === "auto" && motionQuery.matches) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -175,7 +176,6 @@ export function SeasonalParticles({ preset }: SeasonalParticlesProps) {
           if (resolved === "rain") {
             p.x += p.vx;
             p.y += p.vy;
-            ctx.save();
             ctx.globalAlpha = p.alpha;
             ctx.strokeStyle = p.color;
             ctx.lineWidth = 1.3;
@@ -183,7 +183,6 @@ export function SeasonalParticles({ preset }: SeasonalParticlesProps) {
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(p.x + 2.5, p.y + p.size);
             ctx.stroke();
-            ctx.restore();
             if (p.y > height + 20) {
               particles[i] = createParticle(resolved, width, height, false);
             }
@@ -194,15 +193,15 @@ export function SeasonalParticles({ preset }: SeasonalParticlesProps) {
             p.x += p.vx + Math.sin(p.phase) * 0.35;
             p.y += p.vy;
             const pulse = 0.55 + 0.45 * Math.sin(tickCount * 0.04 + p.phase);
-            ctx.save();
-            ctx.globalAlpha = p.alpha * pulse;
-            ctx.shadowBlur = 12;
-            ctx.shadowColor = p.color;
             ctx.fillStyle = p.color;
+            ctx.globalAlpha = p.alpha * pulse * 0.22;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * 2.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = p.alpha * pulse;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
             ctx.fill();
-            ctx.restore();
             if (p.y < -20) {
               particles[i] = createParticle(resolved, width, height, false);
             }
@@ -212,24 +211,27 @@ export function SeasonalParticles({ preset }: SeasonalParticlesProps) {
           p.x += p.vx + Math.sin(p.phase) * 0.4;
           p.y += p.vy;
 
-          ctx.save();
-          ctx.globalAlpha = p.alpha;
           ctx.fillStyle = p.color;
 
           if (resolved === "snow") {
-            ctx.shadowBlur = 6;
-            ctx.shadowColor = "rgba(255,255,255,0.6)";
+            ctx.globalAlpha = p.alpha * 0.25;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * 1.85, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = p.alpha;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
             ctx.fill();
           } else {
+            ctx.save();
+            ctx.globalAlpha = p.alpha;
             ctx.translate(p.x, p.y);
             ctx.rotate(p.angle);
             ctx.beginPath();
             ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
             ctx.fill();
+            ctx.restore();
           }
-          ctx.restore();
 
           if (p.y > height + 20 || p.x < -40 || p.x > width + 40) {
             particles[i] = createParticle(resolved, width, height, false);

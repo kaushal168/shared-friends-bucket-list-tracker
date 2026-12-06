@@ -1,7 +1,12 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createDatabase } from "@/db";
-import { getGoalWithSteps, listGoalsWithSteps } from "@/db/queries";
+import {
+  getGoalWithSteps,
+  getMultiPageViews,
+  incrementMultiPageViews,
+  listGoalsWithSteps,
+} from "@/db/queries";
 import { goals, goalSteps, rooms } from "@/db/schema";
 import { seedStarterGoalsForRoom } from "@/db/seed";
 import { hashPasscode } from "@/lib/auth-crypto";
@@ -81,6 +86,12 @@ async function setupMultiMemoryDb() {
       caption TEXT NOT NULL DEFAULT '',
       uploaded_by TEXT NOT NULL,
       created_at INTEGER NOT NULL
+    );
+  `);
+  await client.execute(`
+    CREATE TABLE app_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
     );
   `);
   return { client, db };
@@ -219,5 +230,13 @@ describe("multi-duo rooms helpers and data isolation", () => {
     expect(
       (await db.select().from(goalSteps)).length,
     ).toBe(0);
+  });
+
+  it("reads and atomically increments multi-mode page views in app_meta", async () => {
+    const { db } = await setupMultiMemoryDb();
+    expect(await getMultiPageViews(db)).toBe(0);
+    expect(await incrementMultiPageViews(db)).toBe(1);
+    expect(await incrementMultiPageViews(db)).toBe(2);
+    expect(await getMultiPageViews(db)).toBe(2);
   });
 });

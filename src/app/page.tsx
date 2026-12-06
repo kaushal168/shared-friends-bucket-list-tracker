@@ -2,7 +2,10 @@ import { eq } from "drizzle-orm";
 import { CoverScreen } from "@/components/CoverScreen";
 import { Workspace } from "@/components/Workspace";
 import { getDb } from "@/db";
-import { listGoalsWithSteps } from "@/db/queries";
+import {
+  getMultiPageViews,
+  listGoalsWithSteps,
+} from "@/db/queries";
 import { rooms } from "@/db/schema";
 import { ensureSeeded } from "@/db/seed";
 import { getAppMode } from "@/lib/app-mode";
@@ -23,9 +26,24 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   const session = await getCurrentSession();
 
+  const loadMultiViews = async (): Promise<number | undefined> => {
+    if (appMode !== "multi") return undefined;
+    try {
+      const db = await getDb();
+      return await getMultiPageViews(db);
+    } catch {
+      return undefined;
+    }
+  };
+
   if (!session) {
+    const initialViews = await loadMultiViews();
     return (
-      <CoverScreen appMode={appMode} initialRoomCode={initialRoomCode} />
+      <CoverScreen
+        appMode={appMode}
+        initialRoomCode={initialRoomCode}
+        initialViews={initialViews}
+      />
     );
   }
 
@@ -33,8 +51,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
 
   if (appMode === "multi") {
     if (!session.roomId) {
+      const initialViews = await loadMultiViews();
       return (
-        <CoverScreen appMode={appMode} initialRoomCode={initialRoomCode} />
+        <CoverScreen
+          appMode={appMode}
+          initialRoomCode={initialRoomCode}
+          initialViews={initialViews}
+        />
       );
     }
 
@@ -50,8 +73,13 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       .limit(1);
 
     if (!room) {
+      const initialViews = await loadMultiViews();
       return (
-        <CoverScreen appMode={appMode} initialRoomCode={initialRoomCode} />
+        <CoverScreen
+          appMode={appMode}
+          initialRoomCode={initialRoomCode}
+          initialViews={initialViews}
+        />
       );
     }
 

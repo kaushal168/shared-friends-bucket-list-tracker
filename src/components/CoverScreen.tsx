@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
+import { Eye } from "lucide-react";
 import type { AppMode } from "@/lib/app-mode";
 import { CustomCursor } from "./CustomCursor";
 import { SeasonalParticles } from "./SeasonalParticles";
@@ -10,11 +11,13 @@ import { UnlockModal } from "./UnlockModal";
 interface CoverScreenProps {
   appMode?: AppMode;
   initialRoomCode?: string;
+  initialViews?: number;
 }
 
 export function CoverScreen({
   appMode = "single",
   initialRoomCode,
+  initialViews,
 }: CoverScreenProps) {
   const isMulti = appMode === "multi";
   const [modalOpen, setModalOpen] = useState(
@@ -22,6 +25,9 @@ export function CoverScreen({
   );
   const [modalView, setModalView] = useState<"unlock" | "create">("unlock");
   const [showHoldRing, setShowHoldRing] = useState(false);
+  const [viewCount, setViewCount] = useState<number | null>(
+    isMulti && typeof initialViews === "number" ? initialViews : null,
+  );
 
   const revealTimerRef = useRef<number | null>(null);
   const unlockTimerRef = useRef<number | null>(null);
@@ -52,6 +58,34 @@ export function CoverScreen({
       // Ignore storage access errors
     }
   }, []);
+
+  useEffect(() => {
+    if (!isMulti) return;
+
+    let cancelled = false;
+    try {
+      const key = "orbit-multi-view-counted";
+      if (window.sessionStorage.getItem(key) === "1") return;
+      window.sessionStorage.setItem(key, "1");
+    } catch {
+      // Continue cleanly if sessionStorage is restricted
+    }
+
+    fetch("/api/metrics/views", { method: "POST" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { views?: number } | null) => {
+        if (!cancelled && typeof data?.views === "number") {
+          setViewCount(data.views);
+        }
+      })
+      .catch(() => {
+        // Ignore non-critical metrics failures
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isMulti]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -195,6 +229,13 @@ export function CoverScreen({
             <p className="text-[11px] leading-relaxed text-zinc-400 dark:text-zinc-500">
               Private by design · Backup or delete your room anytime · No sign-ups, emails, or feeds.
             </p>
+
+            {viewCount !== null && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200/70 bg-white/60 px-3 py-1 text-[11px] font-medium text-zinc-500 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400">
+                <Eye className="h-3 w-3" />
+                {viewCount.toLocaleString()} {viewCount === 1 ? "view" : "views"}
+              </span>
+            )}
           </div>
         )}
       </motion.div>
