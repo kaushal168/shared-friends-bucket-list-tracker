@@ -24,6 +24,53 @@ export function toLocalDateStr(now = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Resolves a client-supplied YYYY-MM-DD local date bounded to +/- 1 calendar day
+ * around server UTC time (covers every Earth timezone without trusting arbitrary spoofed dates).
+ */
+export function resolveClientDateNow(
+  rawClientDate: string | null | undefined,
+  serverNow = new Date(),
+): Date {
+  const clean = rawClientDate?.trim();
+  if (!clean || !/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    return serverNow;
+  }
+
+  const [y, m, d] = clean.split("-").map(Number);
+  const candidateUtcNoon = Date.UTC(y, m - 1, d, 12, 0, 0);
+  const candidateCheck = new Date(candidateUtcNoon);
+  if (
+    candidateCheck.getUTCFullYear() !== y ||
+    candidateCheck.getUTCMonth() !== m - 1 ||
+    candidateCheck.getUTCDate() !== d
+  ) {
+    return serverNow;
+  }
+
+  const serverUtcNoon = Date.UTC(
+    serverNow.getUTCFullYear(),
+    serverNow.getUTCMonth(),
+    serverNow.getUTCDate(),
+    12,
+    0,
+    0,
+  );
+
+  if (Math.abs(candidateUtcNoon - serverUtcNoon) > 24 * 60 * 60 * 1000) {
+    return serverNow;
+  }
+
+  return new Date(
+    y,
+    m - 1,
+    d,
+    serverNow.getHours(),
+    serverNow.getMinutes(),
+    serverNow.getSeconds(),
+  );
+}
+
 export function addDaysToDateStr(days: number, now = new Date()): string {
   const target = new Date(
     now.getFullYear(),

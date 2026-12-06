@@ -4,6 +4,7 @@ import { getDb } from "@/db";
 import { getGoalWithSteps, listGoalsWithSteps } from "@/db/queries";
 import { goals, goalSteps } from "@/db/schema";
 import { MULTI_MODE_LIMITS } from "@/lib/app-mode";
+import { resolveClientDateNow } from "@/lib/deadline-rules";
 import { getCurrentSession } from "@/lib/session";
 import { computeHorizonFromDate } from "@/lib/types";
 import {
@@ -73,10 +74,15 @@ export async function POST(request: Request) {
   const notes = sanitizeText(body.notes, 1000);
   const category = isGoalCategory(body.category) ? body.category : "chaos";
   const targetDate = kind === "timeline" ? sanitizeDate(body.targetDate) : null;
+  const now = new Date();
+  const clientNow = resolveClientDateNow(
+    request.headers.get("x-client-date"),
+    now
+  );
   const horizon =
     kind === "timeline"
       ? targetDate
-        ? computeHorizonFromDate(targetDate)
+        ? computeHorizonFromDate(targetDate, clientNow)
         : isGoalHorizon(body.horizon)
           ? body.horizon
           : null
@@ -99,8 +105,6 @@ export async function POST(request: Request) {
     .map((s) => sanitizeText(s, 140))
     .filter((s) => s.length > 0)
     .slice(0, 15);
-
-  const now = new Date();
 
   const [created] = await db
     .insert(goals)

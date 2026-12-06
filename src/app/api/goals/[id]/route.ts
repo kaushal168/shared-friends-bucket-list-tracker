@@ -7,6 +7,7 @@ import {
   addDaysToDateStr,
   canDeleteGoal,
   canEditTargetDate,
+  resolveClientDateNow,
   toLocalDateStr,
 } from "@/lib/deadline-rules";
 import { getCurrentSession } from "@/lib/session";
@@ -66,6 +67,10 @@ export async function PATCH(
   }
 
   const now = new Date();
+  const clientNow = resolveClientDateNow(
+    request.headers.get("x-client-date"),
+    now
+  );
   const existingSteps = await db
     .select()
     .from(goalSteps)
@@ -198,20 +203,20 @@ export async function PATCH(
     patch.penaltyText = null;
     patch.penaltyBy = null;
 
-    const todayStr = toLocalDateStr(now);
+    const todayStr = toLocalDateStr(clientNow);
     if (
       existing.kind === "timeline" &&
       (!existing.targetDate || existing.targetDate <= todayStr)
     ) {
-      const bumpedDate = addDaysToDateStr(7, now);
+      const bumpedDate = addDaysToDateStr(7, clientNow);
       patch.targetDate = bumpedDate;
-      patch.horizon = computeHorizonFromDate(bumpedDate, now);
+      patch.horizon = computeHorizonFromDate(bumpedDate, clientNow);
     }
   } else if (penaltyAction === "extend") {
     const rawDays = Number(body.days);
     const nextDate =
       Number.isInteger(rawDays) && rawDays >= 1 && rawDays <= 365
-        ? addDaysToDateStr(rawDays, now)
+        ? addDaysToDateStr(rawDays, clientNow)
         : sanitizeDate(body.targetDate);
 
     if (!nextDate) {
@@ -221,24 +226,36 @@ export async function PATCH(
       );
     }
 
-    const editCheck = canEditTargetDate(existing, nextDate, session.user, now);
+    const editCheck = canEditTargetDate(
+      existing,
+      nextDate,
+      session.user,
+      clientNow
+    );
     if (!editCheck.allowed) {
       return NextResponse.json({ error: editCheck.reason }, { status: 403 });
     }
 
     patch.targetDate = nextDate;
     if (existing.kind === "timeline") {
-      patch.horizon = computeHorizonFromDate(nextDate, now);
+      patch.horizon = computeHorizonFromDate(nextDate, clientNow);
     }
   } else if ("targetDate" in body) {
     const nextDate = sanitizeDate(body.targetDate);
-    const editCheck = canEditTargetDate(existing, nextDate, session.user, now);
+    const editCheck = canEditTargetDate(
+      existing,
+      nextDate,
+      session.user,
+      clientNow
+    );
     if (!editCheck.allowed) {
       return NextResponse.json({ error: editCheck.reason }, { status: 403 });
     }
     patch.targetDate = nextDate;
     if (existing.kind === "timeline") {
-      patch.horizon = nextDate ? computeHorizonFromDate(nextDate, now) : null;
+      patch.horizon = nextDate
+        ? computeHorizonFromDate(nextDate, clientNow)
+        : null;
     }
   } else if ("horizon" in body) {
     patch.horizon =
@@ -305,9 +322,9 @@ export async function PATCH(
             : existing.targetDate;
         const nextTargetDate =
           effectiveRecurDays && effectiveRecurDays > 0
-            ? addDaysToDate(baseDate, effectiveRecurDays, now)
-            : addMonthsToDate(baseDate, effectiveRecurMonths!, now);
-        const nextHorizon = computeHorizonFromDate(nextTargetDate, now);
+            ? addDaysToDate(baseDate, effectiveRecurDays, clientNow)
+            : addMonthsToDate(baseDate, effectiveRecurMonths!, clientNow);
+        const nextHorizon = computeHorizonFromDate(nextTargetDate, clientNow);
 
         const [spawned] = await db
           .insert(goals)
@@ -372,7 +389,7 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   const session = await getCurrentSession();
@@ -398,7 +415,10 @@ export async function DELETE(
     return NextResponse.json({ error: "Goal not found" }, { status: 404 });
   }
 
-  const deleteCheck = canDeleteGoal(existing, session.user, new Date());
+  const clientNow = resolveClientDateNow(
+    request.headers.get("x-client-date")
+  );
+  const deleteCheck = canDeleteGoal(existing, session.user, clientNow);
   if (!deleteCheck.allowed) {
     return NextResponse.json({ error: deleteCheck.reason }, { status: 403 });
   }

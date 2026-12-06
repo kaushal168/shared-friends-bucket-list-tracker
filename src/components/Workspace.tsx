@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import confetti from "canvas-confetti";
+import { motion } from "framer-motion";
 import {
   Clock,
-  Lock,
+  LogOut,
   Moon,
   MousePointer2,
   Palette,
@@ -17,6 +19,7 @@ import {
   Trophy,
 } from "lucide-react";
 import type { AppMode } from "@/lib/app-mode";
+import { toLocalDateStr } from "@/lib/deadline-rules";
 import {
   getOtherUser,
   getOwnerLabel,
@@ -175,19 +178,74 @@ export function Workspace({
     };
   }, []);
 
-  const toggleTheme = () => {
-    const next = !darkMode;
-    setDarkMode(next);
-    document.documentElement.classList.toggle("dark", next);
-    window.localStorage.setItem("orbit-theme", next ? "dark" : "light");
+  const runThemeViewTransition = (
+    event: React.MouseEvent<HTMLElement>,
+    applyChange: () => void
+  ) => {
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    const docWithVT = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+
+    if (prefersReducedMotion || !docWithVT.startViewTransition) {
+      applyChange();
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x =
+      event.clientX > 0 ? event.clientX : rect.left + rect.width / 2;
+    const y =
+      event.clientY > 0 ? event.clientY : rect.top + rect.height / 2;
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    const transition = docWithVT.startViewTransition(() => {
+      flushSync(applyChange);
+    });
+
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 480,
+            easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          }
+        );
+      })
+      .catch(() => {
+        // Ignore view transition interruptions on rapid double-clicks
+      });
   };
 
-  const cyclePalette = () => {
+  const toggleTheme = (event: React.MouseEvent<HTMLElement>) => {
+    const next = !darkMode;
+    runThemeViewTransition(event, () => {
+      setDarkMode(next);
+      document.documentElement.classList.toggle("dark", next);
+      window.localStorage.setItem("orbit-theme", next ? "dark" : "light");
+    });
+  };
+
+  const cyclePalette = (event: React.MouseEvent<HTMLElement>) => {
     const idx = PALETTE_OPTIONS.findIndex((p) => p.id === palette);
     const next = PALETTE_OPTIONS[(idx + 1) % PALETTE_OPTIONS.length];
-    setPalette(next.id);
-    document.documentElement.setAttribute("data-palette", next.id);
-    window.localStorage.setItem("orbit-palette", next.id);
+    runThemeViewTransition(event, () => {
+      setPalette(next.id);
+      document.documentElement.setAttribute("data-palette", next.id);
+      window.localStorage.setItem("orbit-palette", next.id);
+    });
     showToast(`Theme: ${next.label}`);
   };
 
@@ -251,7 +309,10 @@ export function Workspace({
     if (payload.id) {
       const res = await fetch(`/api/goals/${payload.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-client-date": toLocalDateStr(),
+        },
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
@@ -264,7 +325,10 @@ export function Workspace({
     } else {
       const res = await fetch("/api/goals", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-client-date": toLocalDateStr(),
+        },
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
@@ -310,7 +374,10 @@ export function Workspace({
     try {
       const res = await fetch(`/api/goals/${goal.id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-client-date": toLocalDateStr(),
+        },
         body: JSON.stringify({ status }),
       });
       if (!res.ok) throw new Error("Failed");
@@ -566,7 +633,10 @@ export function Workspace({
     const prevGoals = goals;
     setGoals((prev) => prev.filter((g) => g.id !== goalId));
     try {
-      const res = await fetch(`/api/goals/${goalId}`, { method: "DELETE" });
+      const res = await fetch(`/api/goals/${goalId}`, {
+        method: "DELETE",
+        headers: { "x-client-date": toLocalDateStr() },
+      });
       if (!res.ok) {
         const err = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(err.error || "Could not delete goal.");
@@ -590,7 +660,10 @@ export function Workspace({
     try {
       const res = await fetch(`/api/goals/${goalId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-client-date": toLocalDateStr(),
+        },
         body: JSON.stringify(action),
       });
       if (!res.ok) {
@@ -891,15 +964,29 @@ export function Workspace({
 
             <button
               type="button"
+              role="switch"
+              aria-checked={darkMode}
               onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="cursor-pointer rounded-2xl border border-zinc-200/80 bg-white/80 p-2 text-zinc-600 transition hover:border-zinc-300 hover:bg-white hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:border-white/20 dark:hover:bg-white/15 dark:hover:text-white"
+              aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+              title={darkMode ? "Dark Mode (click for Light)" : "Light Mode (click for Dark)"}
+              className="relative inline-flex h-8 w-14 shrink-0 cursor-pointer items-center rounded-full border border-zinc-200/80 bg-zinc-100/90 p-1 transition-colors hover:border-zinc-300 dark:border-white/15 dark:bg-white/10 dark:hover:border-white/25"
             >
-              {darkMode ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
+              <span className="pointer-events-none flex w-full items-center justify-between px-1 text-zinc-400 dark:text-zinc-500">
+                <Sun className="h-3 w-3" />
+                <Moon className="h-3 w-3" />
+              </span>
+              <motion.span
+                initial={false}
+                animate={{ x: darkMode ? 24 : 0 }}
+                transition={{ type: "spring", stiffness: 460, damping: 30 }}
+                className="absolute left-1 flex h-6 w-6 items-center justify-center rounded-full bg-white text-amber-500 shadow-sm dark:bg-[#231E34] dark:text-violet-300"
+              >
+                {darkMode ? (
+                  <Moon className="h-3.5 w-3.5" />
+                ) : (
+                  <Sun className="h-3.5 w-3.5" />
+                )}
+              </motion.span>
             </button>
 
             {appMode === "multi" && roomSlug && (
@@ -918,12 +1005,12 @@ export function Workspace({
             <button
               type="button"
               onClick={handleLock}
-              aria-label="Lock workspace"
-              title="Lock Now"
+              aria-label="Sign out"
+              title="Sign Out"
               className="inline-flex cursor-pointer items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white/80 px-3 py-2 text-xs font-semibold text-zinc-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
             >
-              <Lock className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Lock</span>
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sign Out</span>
             </button>
           </div>
         </header>

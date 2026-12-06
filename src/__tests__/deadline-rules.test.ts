@@ -5,6 +5,8 @@ import {
   canEditTargetDate,
   isGoalOverdue,
   isSameDayTargetLocked,
+  resolveClientDateNow,
+  toLocalDateStr,
 } from "@/lib/deadline-rules";
 import { addDaysToDate } from "@/lib/types";
 import { sanitizeRecurDays } from "@/lib/validation";
@@ -137,5 +139,20 @@ describe("deadline, reschedule-lock, and anti-escape delete rules", () => {
     expect(sanitizeRecurDays(400)).toBeNull();
     expect(addDaysToDate("2026-12-06", 7, NOW)).toBe("2026-12-13");
     expect(addDaysToDate("2026-12-31", 1, NOW)).toBe("2027-01-01");
+  });
+
+  it("accepts +/- 1 day client timezone offsets and rejects spoofed distant dates", () => {
+    const serverUtc = new Date("2026-12-06T20:00:00Z"); // already Dec 7 in Mumbai (+05:30)
+    expect(toLocalDateStr(resolveClientDateNow("2026-12-07", serverUtc))).toBe(
+      "2026-12-07",
+    );
+    expect(toLocalDateStr(resolveClientDateNow("2026-12-05", serverUtc))).toBe(
+      "2026-12-05",
+    );
+    // Spoofed date outside +/- 1 day falls back to server UTC date
+    const fallback = resolveClientDateNow("2099-01-01", serverUtc);
+    expect(fallback.getTime()).toBe(serverUtc.getTime());
+    const invalidFallback = resolveClientDateNow("2026-02-30", serverUtc);
+    expect(invalidFallback.getTime()).toBe(serverUtc.getTime());
   });
 });

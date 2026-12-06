@@ -46,7 +46,7 @@ export function MemoriesView({
   onArchive,
   onDeletePhoto,
 }: MemoriesViewProps) {
-  const [subView, setSubView] = useState<"wall" | "gallery">("wall");
+  const [subView, setSubView] = useState<"wall" | "gallery">("gallery");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -128,8 +128,25 @@ export function MemoriesView({
           <div className="inline-flex rounded-full border border-zinc-200 bg-white/80 p-0.5 dark:border-white/10 dark:bg-white/5">
             <button
               type="button"
+              onClick={() => setSubView("gallery")}
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                subView === "gallery"
+                  ? "text-white"
+                  : "text-zinc-600 dark:text-zinc-300"
+              }`}
+              style={
+                subView === "gallery"
+                  ? { background: "var(--accent-grad)" }
+                  : undefined
+              }
+            >
+              <Images className="h-3.5 w-3.5" />
+              Gallery ({galleryItems.length})
+            </button>
+            <button
+              type="button"
               onClick={() => setSubView("wall")}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
                 subView === "wall"
                   ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
                   : "text-zinc-600 dark:text-zinc-300"
@@ -137,18 +154,6 @@ export function MemoriesView({
             >
               <LayoutList className="h-3.5 w-3.5" />
               Wall
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubView("gallery")}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                subView === "gallery"
-                  ? "bg-gradient-to-r from-amber-500 to-rose-500 text-white"
-                  : "text-zinc-600 dark:text-zinc-300"
-              }`}
-            >
-              <Images className="h-3.5 w-3.5" />
-              Gallery ({galleryItems.length})
             </button>
           </div>
 
