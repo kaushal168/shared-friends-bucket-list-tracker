@@ -1,7 +1,12 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AppDatabase } from "./index";
 import { appMeta, goalPhotos, goals, goalSteps } from "./schema";
-import type { GoalDTO, GoalPhotoDTO, GoalStepDTO } from "@/lib/types";
+import {
+  normalizeGoalCategory,
+  type GoalDTO,
+  type GoalPhotoDTO,
+  type GoalStepDTO,
+} from "@/lib/types";
 
 function scopeByRoom(roomId: number | null) {
   return roomId === null ? isNull(goals.roomId) : eq(goals.roomId, roomId);
@@ -81,7 +86,7 @@ export async function listGoalsWithSteps(
     kind: g.kind,
     title: g.title,
     notes: g.notes,
-    category: g.category,
+    category: normalizeGoalCategory(g.category),
     horizon: g.horizon,
     targetDate: g.targetDate,
     owner: g.owner,
@@ -142,7 +147,7 @@ export async function getGoalWithSteps(
     kind: g.kind,
     title: g.title,
     notes: g.notes,
-    category: g.category,
+    category: normalizeGoalCategory(g.category),
     horizon: g.horizon,
     targetDate: g.targetDate,
     owner: g.owner,

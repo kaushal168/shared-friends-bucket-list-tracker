@@ -72,7 +72,7 @@ export async function POST(request: Request) {
   }
 
   const notes = sanitizeText(body.notes, 1000);
-  const category = isGoalCategory(body.category) ? body.category : "chaos";
+  const category = isGoalCategory(body.category) ? body.category : "misc";
   const targetDate = kind === "timeline" ? sanitizeDate(body.targetDate) : null;
   const now = new Date();
   const clientNow = resolveClientDateNow(

@@ -33,7 +33,7 @@ const STARTER_GOALS: SeedGoal[] = [
     title: "Monthly Virtual Game Night",
     notes:
       "At least one proper session a month: online board games, two-player card games, or trivia, with zero work talk allowed.",
-    category: "chaos",
+    category: "creative",
     targetOffsetDays: 25,
     owner: "both",
     recurMonths: 1,
@@ -67,7 +67,7 @@ const STARTER_GOALS: SeedGoal[] = [
     title: "Reunion Weekend & Cafe Hop",
     notes:
       "One dedicated in-person weekend of board game cafes, rating 3 new cafes, and a late-night dessert run.",
-    category: "food",
+    category: "travel",
     targetOffsetDays: 90,
     owner: "both",
     createdBy: "user1",
@@ -193,7 +193,7 @@ const STARTER_GOALS: SeedGoal[] = [
     title: "Live Concert Front Rows",
     notes:
       "Score front-row seats or pit spots to a massive live concert together and lose our voices.",
-    category: "chaos",
+    category: "creative",
     owner: "both",
     createdBy: "user2",
     status: "dreaming",
@@ -203,7 +203,7 @@ const STARTER_GOALS: SeedGoal[] = [
     title: "Stand-Up Comedy Front Rows",
     notes:
       "Sit right in the front row of a live stand-up show together.",
-    category: "chaos",
+    category: "creative",
     owner: "both",
     createdBy: "user2",
     status: "dreaming",
@@ -234,7 +234,7 @@ const STARTER_GOALS: SeedGoal[] = [
     title: "City Dessert & Street-Food Crawl (Rate Top 5)",
     notes:
       "Hit 5 iconic spots in one evening and build our official shared tier list.",
-    category: "food",
+    category: "travel",
     owner: "both",
     createdBy: "user1",
     status: "dreaming",
@@ -246,7 +246,7 @@ const STARTER_GOALS: SeedGoal[] = [
     title: "Learn to Ride a Two-Wheeler",
     notes:
       "Finally learn to ride a scooter or motorbike comfortably and confidently.",
-    category: "growth",
+    category: "misc",
     owner: "user1",
     createdBy: "user1",
     status: "dreaming",
@@ -256,7 +256,7 @@ const STARTER_GOALS: SeedGoal[] = [
     title: "Ship a Side Project to 1,000+ Users",
     notes:
       "Take one web app from build to real organic traction.",
-    category: "creative",
+    category: "productive",
     owner: "user1",
     createdBy: "user1",
     status: "dreaming",
@@ -268,7 +268,7 @@ const STARTER_GOALS: SeedGoal[] = [
     title: "Learn to Roller Skate",
     notes:
       "Lace up a pair of roller skates and glide smoothly without holding onto the railing.",
-    category: "chaos",
+    category: "misc",
     owner: "user2",
     createdBy: "user2",
     status: "dreaming",

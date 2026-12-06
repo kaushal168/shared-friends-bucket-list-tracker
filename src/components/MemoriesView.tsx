@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import {
-  CATEGORY_META,
+  getCategoryMeta,
   getOwnerLabel,
   type GoalDTO,
   type GoalPhotoDTO,
@@ -237,7 +237,7 @@ export function MemoriesView({
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {completed.map((goal) => {
-            const cat = CATEGORY_META[goal.category];
+            const cat = getCategoryMeta(goal.category);
             const dateLabel = goal.completedAt
               ? new Date(goal.completedAt).toLocaleDateString(undefined, {
                   month: "short",

@@ -2,11 +2,11 @@ export type AppUser = "user1" | "user2";
 export type GoalKind = "timeline" | "bucket";
 export type GoalCategory =
   | "travel"
-  | "food"
   | "creative"
+  | "productive"
   | "growth"
-  | "chaos"
-  | "health";
+  | "health"
+  | "misc";
 export type GoalHorizon = "this_month" | "3_months" | "6_months" | "this_year";
 export type GoalOwner = "both" | "user1" | "user2";
 export type GoalStatus = "dreaming" | "in_progress" | "done";
@@ -166,54 +166,65 @@ export const CATEGORY_META: Record<
   }
 > = {
   travel: {
-    label: "Travel & Trips",
+    label: "Travel & Food",
     emoji: "🧭",
     badgeClass:
       "bg-cyan-500/15 text-cyan-800 border-cyan-400/35 dark:bg-cyan-400/15 dark:text-cyan-300 dark:border-cyan-400/25",
     accentHex: "#06B6D4",
     softBgClass: "from-cyan-500/10 to-sky-500/5",
   },
-  food: {
-    label: "Food & Cafes",
-    emoji: "🍜",
-    badgeClass:
-      "bg-orange-500/15 text-orange-800 border-orange-400/35 dark:bg-orange-400/15 dark:text-orange-300 dark:border-orange-400/25",
-    accentHex: "#F97316",
-    softBgClass: "from-orange-500/10 to-amber-500/5",
-  },
   creative: {
-    label: "Creative & Reading",
-    emoji: "🎨",
+    label: "Creative & Fun",
+    emoji: "✨",
     badgeClass:
       "bg-violet-500/15 text-violet-800 border-violet-400/35 dark:bg-violet-400/15 dark:text-violet-300 dark:border-violet-400/25",
     accentHex: "#8B5CF6",
     softBgClass: "from-violet-500/10 to-indigo-500/5",
   },
+  productive: {
+    label: "Professional & Productive",
+    emoji: "💻",
+    badgeClass:
+      "bg-sky-500/15 text-sky-800 border-sky-400/35 dark:bg-sky-400/15 dark:text-sky-300 dark:border-sky-400/25",
+    accentHex: "#0EA5E9",
+    softBgClass: "from-sky-500/10 to-blue-500/5",
+  },
   growth: {
     label: "Big Wins",
-    emoji: "🚀",
+    emoji: "🏆",
     badgeClass:
       "bg-amber-500/20 text-amber-900 border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-300 dark:border-amber-400/25",
     accentHex: "#EAB308",
     softBgClass: "from-amber-500/10 to-yellow-500/5",
   },
   health: {
-    label: "Energy & Habits",
-    emoji: "⚡",
+    label: "Health & Habits",
+    emoji: "🌱",
     badgeClass:
       "bg-emerald-500/15 text-emerald-800 border-emerald-400/35 dark:bg-emerald-400/15 dark:text-emerald-300 dark:border-emerald-400/25",
     accentHex: "#10B981",
     softBgClass: "from-emerald-500/10 to-teal-500/5",
   },
-  chaos: {
-    label: "Fun & Chaos",
-    emoji: "✨",
+  misc: {
+    label: "Side Quests & Misc",
+    emoji: "🎲",
     badgeClass:
       "bg-rose-500/15 text-rose-800 border-rose-400/35 dark:bg-rose-400/15 dark:text-rose-300 dark:border-rose-400/25",
     accentHex: "#F43F5E",
     softBgClass: "from-rose-500/10 to-pink-500/5",
   },
 };
+
+export function normalizeGoalCategory(raw: string): GoalCategory {
+  if (raw === "food") return "travel";
+  if (raw === "chaos") return "creative";
+  if (raw in CATEGORY_META) return raw as GoalCategory;
+  return "misc";
+}
+
+export function getCategoryMeta(raw: string) {
+  return CATEGORY_META[normalizeGoalCategory(raw)];
+}
 
 export const HORIZON_META: Record<
   GoalHorizon,

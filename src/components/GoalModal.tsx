@@ -7,6 +7,7 @@ import { canEditTargetDate } from "@/lib/deadline-rules";
 import {
   CATEGORY_META,
   getOwnerLabel,
+  normalizeGoalCategory,
   type AppUser,
   type CompletionMode,
   type GoalCategory,
@@ -79,7 +80,7 @@ export function GoalModal({
       setKind(editingGoal.kind);
       setTitle(editingGoal.title);
       setNotes(editingGoal.notes);
-      setCategory(editingGoal.category);
+      setCategory(normalizeGoalCategory(editingGoal.category));
       setTargetDate(editingGoal.targetDate ?? "");
       setOwner(editingGoal.owner);
       setCompletionMode(editingGoal.completionMode ?? "together");
@@ -96,7 +97,7 @@ export function GoalModal({
       setKind(defaultKind);
       setTitle("");
       setNotes("");
-      setCategory(defaultKind === "timeline" ? "growth" : "travel");
+      setCategory(defaultKind === "timeline" ? "productive" : "travel");
       setTargetDate("");
       setOwner("both");
       setCompletionMode("together");

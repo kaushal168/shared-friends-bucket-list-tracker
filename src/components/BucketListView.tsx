@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   CATEGORY_META,
+  getCategoryMeta,
   getOtherUser,
   getOwnerLabel,
   getOwnerShortTag,
@@ -246,7 +247,7 @@ export function BucketListView({
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {bucketGoals.map((goal) => {
-            const cat = CATEGORY_META[goal.category];
+            const cat = getCategoryMeta(goal.category);
             const ownerStyle = OWNER_STYLE[goal.owner];
             const ownerLabel = getOwnerLabel(goal.owner, userNames);
             const ownerTag = getOwnerShortTag(goal.owner, userNames);

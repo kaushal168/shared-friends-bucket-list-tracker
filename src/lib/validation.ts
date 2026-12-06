@@ -10,11 +10,11 @@ import type {
 const KINDS = new Set<GoalKind>(["timeline", "bucket"]);
 const CATEGORIES = new Set<GoalCategory>([
   "travel",
-  "food",
   "creative",
+  "productive",
   "growth",
-  "chaos",
   "health",
+  "misc",
 ]);
 const HORIZONS = new Set<GoalHorizon>([
   "this_month",

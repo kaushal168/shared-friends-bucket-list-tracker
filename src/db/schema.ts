@@ -19,7 +19,7 @@ export const goals = sqliteTable("goals", {
   title: text("title").notNull(),
   notes: text("notes").notNull().default(""),
   category: text("category", {
-    enum: ["travel", "food", "creative", "growth", "chaos", "health"],
+    enum: ["travel", "creative", "productive", "growth", "health", "misc"],
   }).notNull(),
   horizon: text("horizon", {
     enum: ["this_month", "3_months", "6_months", "this_year"],

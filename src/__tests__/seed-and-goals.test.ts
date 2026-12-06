@@ -7,8 +7,10 @@ import { ensureSeeded } from "@/db/seed";
 import {
   addMonthsToDate,
   computeHorizonFromDate,
+  getCategoryMeta,
   getOwnerLabel,
   getOwnerShortTag,
+  normalizeGoalCategory,
 } from "@/lib/types";
 
 async function setupMemoryDb() {
@@ -148,5 +150,11 @@ describe("seed, cascade, and horizon date math", () => {
     expect(getOwnerShortTag("user1", names)).toBe("A");
     expect(getOwnerShortTag("user2", names)).toBe("S");
     expect(getOwnerShortTag("both", names)).toBe("A+S");
+
+    expect(normalizeGoalCategory("food")).toBe("travel");
+    expect(normalizeGoalCategory("chaos")).toBe("creative");
+    expect(normalizeGoalCategory("unknown_old")).toBe("misc");
+    expect(getCategoryMeta("productive").label).toBe("Professional & Productive");
+    expect(getCategoryMeta("misc").label).toBe("Side Quests & Misc");
   });
 });

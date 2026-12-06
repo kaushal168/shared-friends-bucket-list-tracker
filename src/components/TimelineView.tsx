@@ -29,7 +29,7 @@ import {
   isSameDayTargetLocked,
 } from "@/lib/deadline-rules";
 import {
-  CATEGORY_META,
+  getCategoryMeta,
   getEffectiveHorizon,
   getOtherUser,
   getOwnerLabel,
@@ -336,7 +336,7 @@ export function TimelineView({
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {filtered.map((goal) => {
-            const cat = CATEGORY_META[goal.category];
+            const cat = getCategoryMeta(goal.category);
             const ownerStyle = OWNER_STYLE[goal.owner];
             const ownerLabel = getOwnerLabel(goal.owner, userNames);
             const ownerTag = getOwnerShortTag(goal.owner, userNames);
