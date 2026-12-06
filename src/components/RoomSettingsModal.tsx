@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, Download, Settings, Trash2, X } from "lucide-react";
 import type { UserNames } from "@/lib/types";
@@ -21,8 +20,6 @@ export function RoomSettingsModal({
   userNames,
   onNamesUpdated,
 }: RoomSettingsModalProps) {
-  const router = useRouter();
-
   const [name1, setName1] = useState(userNames.user1);
   const [name2, setName2] = useState(userNames.user2);
   const [currentPasscode, setCurrentPasscode] = useState("");
@@ -159,6 +156,7 @@ export function RoomSettingsModal({
     setDeleting(true);
     setError(null);
 
+    let redirecting = false;
     try {
       const res = await fetch("/api/rooms/current", {
         method: "DELETE",
@@ -175,12 +173,14 @@ export function RoomSettingsModal({
         return;
       }
 
-      onClose();
-      router.refresh();
+      redirecting = true;
+      window.location.assign("/");
     } catch {
       setError("Network error while deleting room.");
     } finally {
-      setDeleting(false);
+      if (!redirecting) {
+        setDeleting(false);
+      }
     }
   };
 

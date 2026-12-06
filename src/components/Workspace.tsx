@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useRouter } from "next/navigation";
 import confetti from "canvas-confetti";
 import { motion } from "framer-motion";
 import {
@@ -100,7 +99,6 @@ export function Workspace({
   userNames: initialUserNames,
   initialGoals,
 }: WorkspaceProps) {
-  const router = useRouter();
   const [userNames, setUserNames] = useState<UserNames>(initialUserNames);
   const [goals, setGoals] = useState<GoalDTO[]>(initialGoals);
   const [tab, setTab] = useState<ActiveTab>("timeline");
@@ -114,6 +112,7 @@ export function Workspace({
   const [editingGoal, setEditingGoal] = useState<GoalDTO | null>(null);
   const [memoryGoal, setMemoryGoal] = useState<GoalDTO | null>(null);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
     undo?: () => void;
@@ -269,8 +268,14 @@ export function Workspace({
   };
 
   const handleLock = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.refresh();
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Navigate home regardless so stale client state is cleared
+    }
+    window.location.assign("/");
   };
 
   const reloadGoals = async (includeArchived: boolean) => {
@@ -278,7 +283,7 @@ export function Workspace({
       `/api/goals${includeArchived ? "?archived=true" : ""}`
     );
     if (res.status === 401) {
-      router.refresh();
+      window.location.assign("/");
       return;
     }
     if (res.ok) {
@@ -1005,12 +1010,15 @@ export function Workspace({
             <button
               type="button"
               onClick={handleLock}
+              disabled={signingOut}
               aria-label="Sign out"
               title="Sign Out"
-              className="inline-flex cursor-pointer items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white/80 px-3 py-2 text-xs font-semibold text-zinc-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-2xl border border-zinc-200/80 bg-white/80 px-3 py-2 text-xs font-semibold text-zinc-600 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-60 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
             >
               <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Sign Out</span>
+              <span className="hidden sm:inline">
+                {signingOut ? "Signing Out..." : "Sign Out"}
+              </span>
             </button>
           </div>
         </header>

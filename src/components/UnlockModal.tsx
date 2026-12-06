@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Check,
@@ -70,7 +69,6 @@ export function UnlockModal({
   initialRoomCode,
   initialView = "unlock",
 }: UnlockModalProps) {
-  const router = useRouter();
   const passcodeInputRef = useRef<HTMLInputElement | null>(null);
   const roomInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -105,6 +103,7 @@ export function UnlockModal({
   const [recoverPasscode2, setRecoverPasscode2] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
+  const [entering, setEntering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [shakeTick, setShakeTick] = useState(0);
@@ -112,6 +111,7 @@ export function UnlockModal({
   useEffect(() => {
     if (!open) return;
 
+    setEntering(false);
     setView(isMulti && initialView === "create" ? "create" : "unlock");
     setPasscode("");
     setShowPasscode(false);
@@ -147,10 +147,17 @@ export function UnlockModal({
     return () => window.clearTimeout(t);
   }, [open, invitedRoomSlug, initialView, isMulti]);
 
+  const enterWorkspace = () => {
+    if (entering) return;
+    setEntering(true);
+    // Full navigation guarantees SSR re-reads the fresh session cookie and clears ?room= params
+    window.location.assign("/");
+  };
+
   const handleClose = () => {
+    if (entering) return;
     if (view === "created") {
-      onClose();
-      router.refresh();
+      enterWorkspace();
       return;
     }
     onClose();
@@ -160,9 +167,9 @@ export function UnlockModal({
     if (!open) return;
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (entering) return;
         if (view === "created") {
-          onClose();
-          router.refresh();
+          enterWorkspace();
         } else {
           onClose();
         }
@@ -170,7 +177,7 @@ export function UnlockModal({
     };
     window.addEventListener("keydown", onEsc);
     return () => window.removeEventListener("keydown", onEsc);
-  }, [open, view, onClose, router]);
+  }, [open, view, entering, onClose]);
 
   const handleUnlockSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -213,8 +220,7 @@ export function UnlockModal({
       }
 
       setPasscode("");
-      onClose();
-      router.refresh();
+      enterWorkspace();
     } catch {
       setError("Network error. Try again.");
       setShakeTick((n) => n + 1);
@@ -407,8 +413,9 @@ export function UnlockModal({
               <button
                 type="button"
                 onClick={handleClose}
+                disabled={entering}
                 aria-label="Close"
-                className="rounded-full p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-white/10 dark:hover:text-zinc-200"
+                className="rounded-full p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-zinc-200"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -482,12 +489,17 @@ export function UnlockModal({
                   type="submit"
                   disabled={
                     submitting ||
+                    entering ||
                     !passcode.trim() ||
                     (isMulti && !roomCode.trim())
                   }
                   className="w-full rounded-2xl bg-gradient-to-r from-rose-500 via-fuchsia-500 to-violet-600 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-500/20 transition hover:brightness-105 active:scale-[0.99] disabled:opacity-50"
                 >
-                  {submitting ? "Checking..." : "Unlock"}
+                  {entering
+                    ? "Entering Orbit..."
+                    : submitting
+                      ? "Checking..."
+                      : "Unlock"}
                 </button>
 
                 {isMulti && (
@@ -691,13 +703,11 @@ export function UnlockModal({
 
                 <button
                   type="button"
-                  onClick={() => {
-                    onClose();
-                    router.refresh();
-                  }}
-                  className="w-full rounded-2xl bg-gradient-to-r from-rose-500 via-fuchsia-500 to-violet-600 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-500/20 transition hover:brightness-105"
+                  onClick={enterWorkspace}
+                  disabled={entering}
+                  className="w-full cursor-pointer rounded-2xl bg-gradient-to-r from-rose-500 via-fuchsia-500 to-violet-600 py-3 text-sm font-semibold text-white shadow-lg shadow-rose-500/20 transition hover:brightness-105 disabled:opacity-70"
                 >
-                  Enter Our Orbit
+                  {entering ? "Entering Orbit..." : "Enter Our Orbit"}
                 </button>
               </div>
             )}
