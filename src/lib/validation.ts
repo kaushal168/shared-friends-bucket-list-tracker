@@ -57,6 +57,13 @@ export function sanitizeRecurMonths(v: unknown): number | null {
   return num;
 }
 
+export function sanitizeRecurDays(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const num = Number(v);
+  if (!Number.isInteger(num) || num < 1 || num > 365) return null;
+  return num;
+}
+
 export function sanitizeText(v: unknown, maxLength: number): string {
   if (typeof v !== "string") return "";
   return v.trim().slice(0, maxLength);

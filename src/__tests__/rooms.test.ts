@@ -49,12 +49,16 @@ async function setupMultiMemoryDb() {
       owner TEXT NOT NULL DEFAULT 'both',
       completion_mode TEXT NOT NULL DEFAULT 'together',
       recur_months INTEGER,
+      recur_days INTEGER,
       status TEXT NOT NULL DEFAULT 'dreaming',
       is_archived INTEGER NOT NULL DEFAULT 0,
       created_by TEXT NOT NULL,
       completed_by TEXT,
       completed_at INTEGER,
       memory_note TEXT,
+      penalty_status TEXT NOT NULL DEFAULT 'none',
+      penalty_text TEXT,
+      penalty_by TEXT,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import confetti from "canvas-confetti";
 import {
@@ -111,7 +111,11 @@ export function Workspace({
   const [editingGoal, setEditingGoal] = useState<GoalDTO | null>(null);
   const [memoryGoal, setMemoryGoal] = useState<GoalDTO | null>(null);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    undo?: () => void;
+  } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("orbit-theme");
@@ -149,10 +153,27 @@ export function Workspace({
     }
   }, []);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 3500);
+  const showToast = (
+    message: string,
+    options?: { durationMs?: number; undo?: () => void }
+  ) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message, undo: options?.undo });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, options?.durationMs ?? 3500);
   };
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const toggleTheme = () => {
     const next = !darkMode;
@@ -224,6 +245,7 @@ export function Workspace({
     owner: GoalOwner;
     completionMode: CompletionMode;
     recurMonths: number | null;
+    recurDays: number | null;
     steps: string[];
   }) => {
     if (payload.id) {
@@ -233,7 +255,8 @@ export function Workspace({
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        showToast("Could not update goal.");
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        showToast(err.error || "Could not update goal.");
         return;
       }
       const { goal } = (await res.json()) as { goal: GoalDTO };
@@ -415,6 +438,12 @@ export function Workspace({
 
   const handleDeleteStep = async (goalId: number, stepId: number) => {
     const prevGoals = goals;
+    const targetGoal = goals.find((g) => g.id === goalId);
+    const deletedIndex =
+      targetGoal?.steps.findIndex((s) => s.id === stepId) ?? -1;
+    const deletedStep =
+      deletedIndex >= 0 ? targetGoal?.steps[deletedIndex] : undefined;
+
     setGoals((prev) =>
       prev.map((g) =>
         g.id === goalId
@@ -427,9 +456,109 @@ export function Workspace({
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed");
+
+      if (deletedStep) {
+        showToast("Step removed", {
+          durationMs: 5000,
+          undo: async () => {
+            try {
+              const restoreRes = await fetch(`/api/goals/${goalId}/steps`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  label: deletedStep.label,
+                  insertAt: deletedIndex,
+                  isDone: deletedStep.isDone,
+                }),
+              });
+              if (!restoreRes.ok) throw new Error("Failed");
+              const { step } = await restoreRes.json();
+              setGoals((prev) =>
+                prev.map((g) => {
+                  if (g.id !== goalId) return g;
+                  const nextSteps = [...g.steps];
+                  const idx = Math.max(0, Math.min(nextSteps.length, deletedIndex));
+                  nextSteps.splice(idx, 0, step);
+                  return {
+                    ...g,
+                    steps: nextSteps.map((s, i) => ({ ...s, sortOrder: i })),
+                  };
+                })
+              );
+              showToast("Step restored.");
+            } catch {
+              showToast("Could not restore step.");
+            }
+          },
+        });
+      }
     } catch {
       setGoals(prevGoals);
       showToast("Could not remove step.");
+    }
+  };
+
+  const handleCopyStep = async (goalId: number, stepId: number) => {
+    const targetGoal = goals.find((g) => g.id === goalId);
+    const sourceStep = targetGoal?.steps.find((s) => s.id === stepId);
+    if (!sourceStep) return;
+
+    try {
+      const res = await fetch(`/api/goals/${goalId}/steps`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          label: sourceStep.label,
+          afterStepId: stepId,
+          isDone: false,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed");
+      const { step } = await res.json();
+      setGoals((prev) =>
+        prev.map((g) => {
+          if (g.id !== goalId) return g;
+          const idx = g.steps.findIndex((s) => s.id === stepId);
+          const nextSteps = [...g.steps];
+          nextSteps.splice(idx >= 0 ? idx + 1 : nextSteps.length, 0, step);
+          return {
+            ...g,
+            steps: nextSteps.map((s, i) => ({ ...s, sortOrder: i })),
+          };
+        })
+      );
+      showToast("Step copied below.");
+    } catch {
+      showToast("Could not duplicate step.");
+    }
+  };
+
+  const handleReorderSteps = async (goalId: number, orderedStepIds: number[]) => {
+    const prevGoals = goals;
+    setGoals((prev) =>
+      prev.map((g) => {
+        if (g.id !== goalId) return g;
+        const byId = new Map(g.steps.map((s) => [s.id, s]));
+        const reordered = orderedStepIds
+          .map((id, idx) => {
+            const found = byId.get(id);
+            return found ? { ...found, sortOrder: idx } : null;
+          })
+          .filter((s): s is NonNullable<typeof s> => s !== null);
+        return { ...g, steps: reordered };
+      })
+    );
+
+    try {
+      const res = await fetch(`/api/goals/${goalId}/steps/reorder`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stepIds: orderedStepIds }),
+      });
+      if (!res.ok) throw new Error("Failed");
+    } catch {
+      setGoals(prevGoals);
+      showToast("Could not reorder steps, rolled back.");
     }
   };
 
@@ -438,24 +567,67 @@ export function Workspace({
     setGoals((prev) => prev.filter((g) => g.id !== goalId));
     try {
       const res = await fetch(`/api/goals/${goalId}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed");
-    } catch {
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(err.error || "Could not delete goal.");
+      }
+    } catch (err) {
       setGoals(prevGoals);
-      showToast("Could not delete goal.");
+      showToast(
+        err instanceof Error ? err.message : "Could not delete goal."
+      );
+    }
+  };
+
+  const handleDeadlineAction = async (
+    goalId: number,
+    action:
+      | { penaltyAction: "extend"; days: number }
+      | { penaltyAction: "request_pick" }
+      | { penaltyAction: "assign_pick"; penaltyText: string }
+      | { penaltyAction: "settle" }
+  ) => {
+    try {
+      const res = await fetch(`/api/goals/${goalId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(action),
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { error?: string };
+        showToast(err.error || "Could not update deadline.");
+        return;
+      }
+      const { goal } = (await res.json()) as { goal: GoalDTO };
+      setGoals((prev) => prev.map((g) => (g.id === goal.id ? goal : g)));
+
+      if (action.penaltyAction === "extend") {
+        showToast(`Extended by ${action.days} days.`);
+      } else if (action.penaltyAction === "request_pick") {
+        showToast("No-veto pick requested from your partner!");
+      } else if (action.penaltyAction === "assign_pick") {
+        showToast("No-veto pick locked in!");
+      } else if (action.penaltyAction === "settle") {
+        showToast("Pick settled! Target date refreshed.");
+      }
+    } catch {
+      showToast("Network error while updating goal.");
     }
   };
 
   const handleStopRepeating = async (goalId: number) => {
     const prevGoals = goals;
     setGoals((prev) =>
-      prev.map((g) => (g.id === goalId ? { ...g, recurMonths: null } : g))
+      prev.map((g) =>
+        g.id === goalId ? { ...g, recurMonths: null, recurDays: null } : g
+      )
     );
     showToast("Stopped repeating for this goal.");
     try {
       const res = await fetch(`/api/goals/${goalId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recurMonths: null }),
+        body: JSON.stringify({ recurMonths: null, recurDays: null }),
       });
       if (!res.ok) throw new Error("Failed");
       const { goal } = (await res.json()) as { goal: GoalDTO };
@@ -799,7 +971,10 @@ export function Workspace({
               onEditStep={handleEditStep}
               onAddStep={handleAddStep}
               onDeleteStep={handleDeleteStep}
+              onCopyStep={handleCopyStep}
+              onReorderSteps={handleReorderSteps}
               onStopRepeating={handleStopRepeating}
+              onDeadlineAction={handleDeadlineAction}
             />
           )}
 
@@ -860,6 +1035,7 @@ export function Workspace({
       {/* Modals */}
       <GoalModal
         open={goalModalOpen}
+        currentUser={user}
         userNames={userNames}
         defaultKind={tab === "bucket" ? "bucket" : "timeline"}
         editingGoal={editingGoal}
@@ -895,8 +1071,25 @@ export function Workspace({
       )}
 
       {toast && (
-        <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-lg dark:bg-white dark:text-zinc-900 sm:bottom-6">
-          {toast}
+        <div className="fixed bottom-20 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-lg dark:bg-white dark:text-zinc-900 sm:bottom-6">
+          <span>{toast.message}</span>
+          {toast.undo && (
+            <button
+              type="button"
+              onClick={() => {
+                const runUndo = toast.undo;
+                if (toastTimerRef.current !== null) {
+                  window.clearTimeout(toastTimerRef.current);
+                  toastTimerRef.current = null;
+                }
+                setToast(null);
+                runUndo?.();
+              }}
+              className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-bold text-rose-300 transition hover:bg-white/25 dark:bg-zinc-900/15 dark:text-violet-700 dark:hover:bg-zinc-900/25"
+            >
+              Undo
+            </button>
+          )}
         </div>
       )}
     </div>

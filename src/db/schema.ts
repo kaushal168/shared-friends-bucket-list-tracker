@@ -32,6 +32,7 @@ export const goals = sqliteTable("goals", {
     .notNull()
     .default("together"),
   recurMonths: integer("recur_months"),
+  recurDays: integer("recur_days"),
   status: text("status", { enum: ["dreaming", "in_progress", "done"] })
     .notNull()
     .default("dreaming"),
@@ -42,6 +43,13 @@ export const goals = sqliteTable("goals", {
   completedBy: text("completed_by", { enum: ["user1", "user2"] }),
   completedAt: integer("completed_at", { mode: "timestamp_ms" }),
   memoryNote: text("memory_note"),
+  penaltyStatus: text("penalty_status", {
+    enum: ["none", "pending", "assigned"],
+  })
+    .notNull()
+    .default("none"),
+  penaltyText: text("penalty_text"),
+  penaltyBy: text("penalty_by", { enum: ["user1", "user2"] }),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
 });

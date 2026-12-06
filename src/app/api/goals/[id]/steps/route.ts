@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { goals, goalSteps } from "@/db/schema";
@@ -20,7 +20,12 @@ export async function POST(
     return NextResponse.json({ error: "Invalid goal id" }, { status: 400 });
   }
 
-  let body: { label?: unknown };
+  let body: {
+    label?: unknown;
+    afterStepId?: unknown;
+    insertAt?: unknown;
+    isDone?: unknown;
+  };
   try {
     body = await request.json();
   } catch {
@@ -49,19 +54,51 @@ export async function POST(
   }
 
   const existingSteps = await db
-    .select({ id: goalSteps.id })
+    .select({ id: goalSteps.id, sortOrder: goalSteps.sortOrder })
     .from(goalSteps)
-    .where(eq(goalSteps.goalId, goalId));
+    .where(eq(goalSteps.goalId, goalId))
+    .orderBy(asc(goalSteps.sortOrder), asc(goalSteps.id));
+
+  let targetIdx = existingSteps.length;
+  if (typeof body.afterStepId === "number") {
+    const foundIdx = existingSteps.findIndex((s) => s.id === body.afterStepId);
+    if (foundIdx >= 0) {
+      targetIdx = foundIdx + 1;
+    }
+  } else if (
+    typeof body.insertAt === "number" &&
+    Number.isInteger(body.insertAt)
+  ) {
+    targetIdx = Math.max(0, Math.min(existingSteps.length, body.insertAt));
+  }
+
+  // Shift steps at or after targetIdx so the new step lands right at targetIdx cleanly
+  for (let i = targetIdx; i < existingSteps.length; i++) {
+    await db
+      .update(goalSteps)
+      .set({ sortOrder: i + 1 })
+      .where(eq(goalSteps.id, existingSteps[i].id));
+  }
 
   const [step] = await db
     .insert(goalSteps)
     .values({
       goalId,
       label,
-      isDone: false,
-      sortOrder: existingSteps.length,
+      isDone: body.isDone === true,
+      sortOrder: targetIdx,
     })
     .returning();
+
+  // Ensure preceding steps stay contiguous
+  for (let i = 0; i < targetIdx; i++) {
+    if (existingSteps[i].sortOrder !== i) {
+      await db
+        .update(goalSteps)
+        .set({ sortOrder: i })
+        .where(eq(goalSteps.id, existingSteps[i].id));
+    }
+  }
 
   await db
     .update(goals)

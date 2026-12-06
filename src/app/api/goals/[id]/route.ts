@@ -3,8 +3,15 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { getGoalWithSteps } from "@/db/queries";
 import { goals, goalSteps } from "@/db/schema";
+import {
+  addDaysToDateStr,
+  canDeleteGoal,
+  canEditTargetDate,
+  toLocalDateStr,
+} from "@/lib/deadline-rules";
 import { getCurrentSession } from "@/lib/session";
 import {
+  addDaysToDate,
   addMonthsToDate,
   computeHorizonFromDate,
   getOtherUser,
@@ -16,6 +23,7 @@ import {
   isGoalOwner,
   isGoalStatus,
   sanitizeDate,
+  sanitizeRecurDays,
   sanitizeRecurMonths,
   sanitizeText,
 } from "@/lib/validation";
@@ -151,8 +159,83 @@ export async function PATCH(
     patch.category = body.category;
   }
 
-  if ("targetDate" in body) {
+  const penaltyAction =
+    typeof body.penaltyAction === "string" ? body.penaltyAction : null;
+
+  if (penaltyAction === "request_pick") {
+    if (
+      existing.kind !== "timeline" ||
+      existing.owner === "both" ||
+      existing.status === "done"
+    ) {
+      return NextResponse.json(
+        { error: "Partner picks apply to active solo timeline goals." },
+        { status: 400 }
+      );
+    }
+    patch.penaltyStatus = "pending";
+    patch.penaltyText = null;
+    patch.penaltyBy = null;
+  } else if (penaltyAction === "assign_pick") {
+    if (existing.owner === "both" || session.user === existing.owner) {
+      return NextResponse.json(
+        { error: "Only your partner can choose the no-veto pick." },
+        { status: 403 }
+      );
+    }
+    const text = sanitizeText(body.penaltyText, 200);
+    if (!text) {
+      return NextResponse.json(
+        { error: "Please enter a no-veto pick." },
+        { status: 400 }
+      );
+    }
+    patch.penaltyStatus = "assigned";
+    patch.penaltyText = text;
+    patch.penaltyBy = session.user;
+  } else if (penaltyAction === "settle") {
+    patch.penaltyStatus = "none";
+    patch.penaltyText = null;
+    patch.penaltyBy = null;
+
+    const todayStr = toLocalDateStr(now);
+    if (
+      existing.kind === "timeline" &&
+      (!existing.targetDate || existing.targetDate <= todayStr)
+    ) {
+      const bumpedDate = addDaysToDateStr(7, now);
+      patch.targetDate = bumpedDate;
+      patch.horizon = computeHorizonFromDate(bumpedDate, now);
+    }
+  } else if (penaltyAction === "extend") {
+    const rawDays = Number(body.days);
+    const nextDate =
+      Number.isInteger(rawDays) && rawDays >= 1 && rawDays <= 365
+        ? addDaysToDateStr(rawDays, now)
+        : sanitizeDate(body.targetDate);
+
+    if (!nextDate) {
+      return NextResponse.json(
+        { error: "Valid extension days or date required." },
+        { status: 400 }
+      );
+    }
+
+    const editCheck = canEditTargetDate(existing, nextDate, session.user, now);
+    if (!editCheck.allowed) {
+      return NextResponse.json({ error: editCheck.reason }, { status: 403 });
+    }
+
+    patch.targetDate = nextDate;
+    if (existing.kind === "timeline") {
+      patch.horizon = computeHorizonFromDate(nextDate, now);
+    }
+  } else if ("targetDate" in body) {
     const nextDate = sanitizeDate(body.targetDate);
+    const editCheck = canEditTargetDate(existing, nextDate, session.user, now);
+    if (!editCheck.allowed) {
+      return NextResponse.json({ error: editCheck.reason }, { status: 403 });
+    }
     patch.targetDate = nextDate;
     if (existing.kind === "timeline") {
       patch.horizon = nextDate ? computeHorizonFromDate(nextDate, now) : null;
@@ -183,6 +266,10 @@ export async function PATCH(
     patch.recurMonths = sanitizeRecurMonths(body.recurMonths);
   }
 
+  if ("recurDays" in body && existing.kind === "timeline") {
+    patch.recurDays = sanitizeRecurDays(body.recurDays);
+  }
+
   if ("isArchived" in body && typeof body.isArchived === "boolean") {
     patch.isArchived = body.isArchived;
   }
@@ -194,6 +281,8 @@ export async function PATCH(
 
   const effectiveRecurMonths =
     patch.recurMonths !== undefined ? patch.recurMonths : existing.recurMonths;
+  const effectiveRecurDays =
+    patch.recurDays !== undefined ? patch.recurDays : existing.recurDays;
   let nextRecurringGoal = null;
 
   if ("status" in body && isGoalStatus(body.status)) {
@@ -201,21 +290,23 @@ export async function PATCH(
     if (body.status === "done" && existing.status !== "done") {
       patch.completedBy = session.user;
       patch.completedAt = now;
+      if (existing.penaltyStatus === "pending") {
+        patch.penaltyStatus = "none";
+      }
 
       if (
         existing.kind === "timeline" &&
-        effectiveRecurMonths &&
-        effectiveRecurMonths > 0
+        ((effectiveRecurDays && effectiveRecurDays > 0) ||
+          (effectiveRecurMonths && effectiveRecurMonths > 0))
       ) {
         const baseDate =
           patch.targetDate !== undefined
             ? patch.targetDate
             : existing.targetDate;
-        const nextTargetDate = addMonthsToDate(
-          baseDate,
-          effectiveRecurMonths,
-          now
-        );
+        const nextTargetDate =
+          effectiveRecurDays && effectiveRecurDays > 0
+            ? addDaysToDate(baseDate, effectiveRecurDays, now)
+            : addMonthsToDate(baseDate, effectiveRecurMonths!, now);
         const nextHorizon = computeHorizonFromDate(nextTargetDate, now);
 
         const [spawned] = await db
@@ -231,6 +322,7 @@ export async function PATCH(
             owner: patch.owner ?? existing.owner,
             completionMode: patch.completionMode ?? existing.completionMode,
             recurMonths: effectiveRecurMonths,
+            recurDays: effectiveRecurDays,
             status: "dreaming",
             isArchived: false,
             createdBy: session.user,
@@ -295,14 +387,25 @@ export async function DELETE(
   }
 
   const db = await getDb();
-  const deleted = await db
-    .delete(goals)
+  const existingRows = await db
+    .select()
+    .from(goals)
     .where(and(eq(goals.id, goalId), scopeRoom(session.roomId)))
-    .returning({ id: goals.id });
+    .limit(1);
+  const existing = existingRows[0];
 
-  if (deleted.length === 0) {
+  if (!existing) {
     return NextResponse.json({ error: "Goal not found" }, { status: 404 });
   }
+
+  const deleteCheck = canDeleteGoal(existing, session.user, new Date());
+  if (!deleteCheck.allowed) {
+    return NextResponse.json({ error: deleteCheck.reason }, { status: 403 });
+  }
+
+  await db
+    .delete(goals)
+    .where(and(eq(goals.id, goalId), scopeRoom(session.roomId)));
 
   return NextResponse.json({ deletedId: goalId });
 }

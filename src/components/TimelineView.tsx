@@ -1,21 +1,33 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Archive,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Calendar,
   Check,
   CheckCircle2,
   Circle,
+  Copy,
+  Dices,
+  Film,
+  Lock,
   Pencil,
   Plus,
   Repeat,
+  Sparkles,
   Trash2,
   Users,
   X,
 } from "lucide-react";
+import {
+  canDeleteGoal,
+  isGoalOverdue,
+  isSameDayTargetLocked,
+} from "@/lib/deadline-rules";
 import {
   CATEGORY_META,
   getEffectiveHorizon,
@@ -46,7 +58,17 @@ interface TimelineViewProps {
   onEditStep: (goalId: number, stepId: number, label: string) => void;
   onAddStep: (goalId: number, label: string) => void;
   onDeleteStep: (goalId: number, stepId: number) => void;
+  onCopyStep: (goalId: number, stepId: number) => void;
+  onReorderSteps: (goalId: number, orderedStepIds: number[]) => void;
   onStopRepeating: (goalId: number) => void;
+  onDeadlineAction: (
+    goalId: number,
+    action:
+      | { penaltyAction: "extend"; days: number }
+      | { penaltyAction: "request_pick" }
+      | { penaltyAction: "assign_pick"; penaltyText: string }
+      | { penaltyAction: "settle" }
+  ) => void;
 }
 
 function formatCountdown(targetDate: string | null): string | null {
@@ -82,7 +104,10 @@ export function TimelineView({
   onEditStep,
   onAddStep,
   onDeleteStep,
+  onCopyStep,
+  onReorderSteps,
   onStopRepeating,
+  onDeadlineAction,
 }: TimelineViewProps) {
   const [horizonFilter, setHorizonFilter] = useState<GoalHorizon | "all">(
     "all"
@@ -90,8 +115,10 @@ export function TimelineView({
   const [ownerFilter, setOwnerFilter] = useState<GoalOwner | "all">("all");
   const [sortBy, setSortBy] = useState<TimelineSort>("deadline");
   const [stepInputs, setStepInputs] = useState<Record<number, string>>({});
+  const [penaltyInputs, setPenaltyInputs] = useState<Record<number, string>>({});
   const [editingStepId, setEditingStepId] = useState<number | null>(null);
   const [editingStepDraft, setEditingStepDraft] = useState("");
+  const [pickedGoalId, setPickedGoalId] = useState<number | null>(null);
 
   const filtered = useMemo(() => {
     const list = goals.filter((g) => {
@@ -163,29 +190,120 @@ export function TimelineView({
             ))}
           </div>
 
-          <div className="inline-flex items-center gap-1.5 self-start rounded-2xl border border-zinc-200/80 bg-white/80 px-3 py-1.5 text-xs font-semibold text-zinc-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 sm:self-auto">
-            <ArrowUpDown className="h-3.5 w-3.5 text-violet-500" />
-            <select
-              aria-label="Sort timeline goals"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as TimelineSort)}
-              className="bg-transparent pr-1 outline-none"
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <div className="inline-flex items-center gap-1.5 rounded-2xl border border-zinc-200/80 bg-white/80 px-3 py-1.5 text-xs font-semibold text-zinc-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200">
+              <ArrowUpDown className="h-3.5 w-3.5 text-violet-500" />
+              <select
+                aria-label="Sort timeline goals"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as TimelineSort)}
+                className="bg-transparent pr-1 outline-none"
+              >
+                <option value="deadline" className="text-zinc-900">
+                  Sort: Soonest Deadline
+                </option>
+                <option value="progress" className="text-zinc-900">
+                  Sort: Most Progress
+                </option>
+                <option value="updated" className="text-zinc-900">
+                  Sort: Recently Updated
+                </option>
+                <option value="alpha" className="text-zinc-900">
+                  Sort: A to Z
+                </option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                const candidates = filtered.filter((g) => g.status !== "done");
+                const pool =
+                  candidates.length > 0
+                    ? candidates
+                    : goals.filter(
+                        (g) => g.kind === "timeline" && g.status !== "done"
+                      );
+                if (pool.length === 0) return;
+                const avoidLast =
+                  pool.length > 1
+                    ? pool.filter((g) => g.id !== pickedGoalId)
+                    : pool;
+                const pick =
+                  avoidLast[Math.floor(Math.random() * avoidLast.length)];
+                setPickedGoalId(pick.id);
+              }}
+              title="Really just want to get into it? Spin me"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl px-3.5 py-1.5 text-xs font-bold text-white shadow-md transition hover:brightness-110 hover:shadow-lg active:scale-95"
+              style={{ background: "var(--accent-grad)" }}
             >
-              <option value="deadline" className="text-zinc-900">
-                Sort: Soonest Deadline
-              </option>
-              <option value="progress" className="text-zinc-900">
-                Sort: Most Progress
-              </option>
-              <option value="updated" className="text-zinc-900">
-                Sort: Recently Updated
-              </option>
-              <option value="alpha" className="text-zinc-900">
-                Sort: A to Z
-              </option>
-            </select>
+              <Dices className="h-3.5 w-3.5" />
+              Spin Me
+            </button>
           </div>
         </div>
+
+        {/* Spin Me Spotlight */}
+        {(() => {
+          const pickedGoal = pickedGoalId
+            ? goals.find((g) => g.id === pickedGoalId && g.status !== "done")
+            : null;
+          return (
+            <AnimatePresence>
+              {pickedGoal && (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.96, y: -8 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.96 }}
+                  className="flex flex-col items-start justify-between gap-3 rounded-3xl border border-violet-400/40 bg-gradient-to-r from-rose-500/10 via-violet-500/10 to-teal-500/10 p-4 sm:flex-row sm:items-center"
+                >
+                  <div className="flex items-start gap-3">
+                    <div
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-white shadow-sm"
+                      style={{ background: "var(--accent-grad)" }}
+                    >
+                      <Sparkles className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">
+                        Really just want to get into it? Try this:
+                      </p>
+                      <p className="font-display text-base font-bold">
+                        {pickedGoal.title}
+                      </p>
+                      {pickedGoal.notes && (
+                        <p className="text-xs text-zinc-600 dark:text-zinc-300">
+                          {pickedGoal.notes}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (pickedGoal.status !== "in_progress") {
+                          onStatusChange(pickedGoal, "in_progress");
+                        }
+                        setPickedGoalId(null);
+                      }}
+                      className="rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white dark:bg-white dark:text-zinc-900"
+                    >
+                      Let&apos;s Go!
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPickedGoalId(null)}
+                      className="rounded-xl px-2.5 py-1.5 text-xs font-semibold text-zinc-500 hover:bg-white/60 dark:hover:bg-white/10"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          );
+        })()}
 
         <div className="flex flex-wrap gap-1.5">
           {(["all", "both", "user1", "user2"] as const).map((o) => (
@@ -232,6 +350,18 @@ export function TimelineView({
               goal.owner === "both" &&
               goal.completionMode === "each" &&
               goal.status !== "done";
+            const overdue = isGoalOverdue(goal);
+            const sameDayLocked = isSameDayTargetLocked(goal, currentUser);
+            const deleteCheck = canDeleteGoal(goal, currentUser);
+            const penaltyStatus = goal.penaltyStatus ?? "none";
+            const isSoloGoal = goal.owner !== "both";
+            const partnerLabel = isSoloGoal
+              ? getOwnerLabel(
+                  getOtherUser(goal.owner as AppUser),
+                  userNames
+                )
+              : "";
+            const isPenaltyPartner = isSoloGoal && currentUser !== goal.owner;
 
             return (
               <motion.article
@@ -276,11 +406,15 @@ export function TimelineView({
                     >
                       {ownerTag} · {ownerLabel}
                     </span>
-                    {goal.recurMonths && (
+                    {(goal.recurDays || goal.recurMonths) && (
                       <>
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
                           <Repeat className="h-2.5 w-2.5" />
-                          Every {goal.recurMonths}m
+                          {goal.recurDays
+                            ? goal.recurDays === 7
+                              ? "Every 1w"
+                              : `Every ${goal.recurDays}d`
+                            : `Every ${goal.recurMonths}m`}
                         </span>
                         {goal.status !== "done" && (
                           <button
@@ -329,11 +463,31 @@ export function TimelineView({
                     )}
                     <button
                       type="button"
-                      onClick={() => onDelete(goal.id)}
-                      aria-label="Delete goal"
-                      className="rounded-full p-1.5 text-zinc-400 transition hover:bg-white/80 hover:text-rose-600 dark:hover:bg-white/10"
+                      disabled={!deleteCheck.allowed}
+                      onClick={() => {
+                        if (deleteCheck.allowed) onDelete(goal.id);
+                      }}
+                      title={
+                        deleteCheck.allowed
+                          ? "Delete goal"
+                          : deleteCheck.reason
+                      }
+                      aria-label={
+                        deleteCheck.allowed
+                          ? "Delete goal"
+                          : "Delete locked past deadline"
+                      }
+                      className={`rounded-full p-1.5 transition ${
+                        deleteCheck.allowed
+                          ? "text-zinc-400 hover:bg-white/80 hover:text-rose-600 dark:hover:bg-white/10"
+                          : "cursor-not-allowed text-zinc-400/45"
+                      }`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      {deleteCheck.allowed ? (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <Lock className="h-3.5 w-3.5" />
+                      )}
                     </button>
                   </div>
                 </div>
@@ -422,10 +576,186 @@ export function TimelineView({
                   </div>
                 </div>
 
+                {/* Deadline Reschedule Lock / Missed Deadline / No-Veto Pick */}
+                {goal.status !== "done" && (
+                  <>
+                    {sameDayLocked && penaltyStatus === "none" && (
+                      <div className="mt-3 rounded-2xl border border-amber-300/60 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-800 dark:border-amber-500/25 dark:text-amber-200">
+                        Target date locked today (7+ days old). Finish today or choose tomorrow.
+                      </div>
+                    )}
+
+                    {penaltyStatus === "pending" && isSoloGoal && (
+                      <div className="mt-3 space-y-2 rounded-2xl border border-violet-300/60 bg-violet-500/10 p-3 text-xs dark:border-violet-400/25 dark:bg-violet-500/15">
+                        {isPenaltyPartner ? (
+                          <>
+                            <p className="flex items-center gap-1.5 font-semibold text-violet-900 dark:text-violet-100">
+                              <Film className="h-3.5 w-3.5 text-rose-500" />
+                              Your turn: Pick a no-veto movie, treat, or dare
+                            </p>
+                            <div className="flex flex-wrap gap-1">
+                              {[
+                                "Movie night (no veto)",
+                                "Dessert or coffee treat",
+                                "Pick next hangout spot",
+                              ].map((preset) => (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  onClick={() =>
+                                    setPenaltyInputs((prev) => ({
+                                      ...prev,
+                                      [goal.id]: preset,
+                                    }))
+                                  }
+                                  className="rounded-full border border-violet-300/70 bg-white/80 px-2.5 py-0.5 text-[10px] font-semibold text-violet-700 hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-violet-200"
+                                >
+                                  {preset}
+                                </button>
+                              ))}
+                            </div>
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                const text = (
+                                  penaltyInputs[goal.id] ?? ""
+                                ).trim();
+                                if (!text) return;
+                                onDeadlineAction(goal.id, {
+                                  penaltyAction: "assign_pick",
+                                  penaltyText: text,
+                                });
+                                setPenaltyInputs((prev) => ({
+                                  ...prev,
+                                  [goal.id]: "",
+                                }));
+                              }}
+                              className="flex gap-1.5"
+                            >
+                              <input
+                                value={penaltyInputs[goal.id] ?? ""}
+                                onChange={(e) =>
+                                  setPenaltyInputs((prev) => ({
+                                    ...prev,
+                                    [goal.id]: e.target.value,
+                                  }))
+                                }
+                                maxLength={200}
+                                placeholder="Type your no-veto pick..."
+                                className="flex-1 rounded-xl border border-violet-300/80 bg-white px-2.5 py-1.5 text-xs text-zinc-900 outline-none focus:border-violet-500 dark:border-white/15 dark:bg-white/10 dark:text-zinc-100"
+                              />
+                              <button
+                                type="submit"
+                                className="rounded-xl bg-gradient-to-r from-rose-500 to-violet-600 px-3 py-1.5 text-[11px] font-bold text-white hover:brightness-105"
+                              >
+                                Lock In
+                              </button>
+                            </form>
+                          </>
+                        ) : (
+                          <p className="text-[11px] font-medium text-violet-800 dark:text-violet-200">
+                            Waiting for {partnerLabel} to choose a no-veto pick (delete locked until settled).
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {penaltyStatus === "assigned" && goal.penaltyText && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-300/60 bg-rose-500/10 px-3 py-2.5 text-xs dark:border-rose-400/25 dark:bg-rose-500/15">
+                        <div className="min-w-0 flex-1">
+                          <p className="flex items-center gap-1.5 font-bold text-rose-700 dark:text-rose-200">
+                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                            No-Veto Pick
+                            {goal.penaltyBy
+                              ? ` from ${getOwnerLabel(goal.penaltyBy, userNames)}`
+                              : ""}
+                            :
+                          </p>
+                          <p className="mt-0.5 font-medium text-zinc-800 dark:text-zinc-100">
+                            {goal.penaltyText}
+                          </p>
+                        </div>
+                        {isPenaltyPartner ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onDeadlineAction(goal.id, {
+                                penaltyAction: "settle",
+                              })
+                            }
+                            className="shrink-0 rounded-xl bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-sm hover:bg-emerald-500"
+                          >
+                            Mark Settled
+                          </button>
+                        ) : (
+                          <span className="text-[10px] font-medium text-rose-700/80 dark:text-rose-200/80">
+                            Ask {partnerLabel} to settle once done
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {overdue && penaltyStatus === "none" && (
+                      <div className="mt-3 space-y-2 rounded-2xl border border-rose-300/50 bg-rose-500/5 px-3 py-2.5 text-xs dark:border-rose-400/20 dark:bg-rose-500/10">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                            {isSoloGoal
+                              ? `Missed deadline. Add days or let ${partnerLabel} pick.`
+                              : "Past target date. Push date forward:"}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {[3, 7, 14].map((d) => (
+                              <button
+                                key={d}
+                                type="button"
+                                onClick={() =>
+                                  onDeadlineAction(goal.id, {
+                                    penaltyAction: "extend",
+                                    days: d,
+                                  })
+                                }
+                                className="rounded-lg border border-zinc-200/80 bg-white px-2 py-1 text-[10px] font-bold text-zinc-700 hover:border-violet-400 hover:text-violet-700 dark:border-white/15 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/20"
+                              >
+                                +{d}d
+                              </button>
+                            ))}
+                            {isSoloGoal && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onDeadlineAction(goal.id, {
+                                    penaltyAction: "request_pick",
+                                  })
+                                }
+                                className="rounded-lg bg-gradient-to-r from-rose-500 to-violet-600 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm hover:brightness-105"
+                              >
+                                Let {partnerLabel} Pick
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        {isSoloGoal && !deleteCheck.allowed && (
+                          <p className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                            Delete locked while overdue (or ask {partnerLabel} to remove).
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+
                 {/* Milestone Checklist */}
                 <div className="mt-4 space-y-1.5">
-                  {goal.steps.map((step) => {
+                  {goal.steps.map((step, stepIdx) => {
                     const isEditingThisStep = editingStepId === step.id;
+                    const moveStep = (dir: -1 | 1) => {
+                      const nextIdx = stepIdx + dir;
+                      if (nextIdx < 0 || nextIdx >= goal.steps.length) return;
+                      const ids = goal.steps.map((s) => s.id);
+                      const [moved] = ids.splice(stepIdx, 1);
+                      ids.splice(nextIdx, 0, moved);
+                      onReorderSteps(goal.id, ids);
+                    };
                     return (
                       <div
                         key={step.id}
@@ -500,7 +830,40 @@ export function TimelineView({
                                 {step.label}
                               </span>
                             </button>
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-0.5">
+                              {goal.steps.length > 1 && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={stepIdx === 0}
+                                    onClick={() => moveStep(-1)}
+                                    title="Move step up"
+                                    aria-label="Move step up"
+                                    className="p-0.5 text-zinc-400 hover:text-violet-600 disabled:opacity-25 dark:hover:text-violet-300"
+                                  >
+                                    <ArrowUp className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={stepIdx === goal.steps.length - 1}
+                                    onClick={() => moveStep(1)}
+                                    title="Move step down"
+                                    aria-label="Move step down"
+                                    className="p-0.5 text-zinc-400 hover:text-violet-600 disabled:opacity-25 dark:hover:text-violet-300"
+                                  >
+                                    <ArrowDown className="h-3 w-3" />
+                                  </button>
+                                </>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => onCopyStep(goal.id, step.id)}
+                                title="Duplicate step below"
+                                aria-label="Duplicate step"
+                                className="p-0.5 text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-300"
+                              >
+                                <Copy className="h-3 w-3" />
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => {

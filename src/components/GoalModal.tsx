@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Plus, Repeat, Trash2, Users, X } from "lucide-react";
+import { canEditTargetDate } from "@/lib/deadline-rules";
 import {
   CATEGORY_META,
   getOwnerLabel,
+  type AppUser,
   type CompletionMode,
   type GoalCategory,
   type GoalDTO,
@@ -17,6 +19,7 @@ import { DatePicker } from "./DatePicker";
 
 interface GoalModalProps {
   open: boolean;
+  currentUser: AppUser;
   userNames: UserNames;
   defaultKind: GoalKind;
   editingGoal: GoalDTO | null;
@@ -31,20 +34,24 @@ interface GoalModalProps {
     owner: GoalOwner;
     completionMode: CompletionMode;
     recurMonths: number | null;
+    recurDays: number | null;
     steps: string[];
   }) => Promise<void>;
 }
 
 const RECUR_PRESETS = [
-  { label: "One-time", months: null },
-  { label: "1m", months: 1 },
-  { label: "2m", months: 2 },
-  { label: "3m", months: 3 },
-  { label: "6m", months: 6 },
+  { label: "One-time", days: null, months: null },
+  { label: "1d", days: 1, months: null },
+  { label: "1w", days: 7, months: null },
+  { label: "1m", days: null, months: 1 },
+  { label: "2m", days: null, months: 2 },
+  { label: "3m", days: null, months: 3 },
+  { label: "6m", days: null, months: 6 },
 ] as const;
 
 export function GoalModal({
   open,
+  currentUser,
   userNames,
   defaultKind,
   editingGoal,
@@ -60,6 +67,7 @@ export function GoalModal({
   const [completionMode, setCompletionMode] =
     useState<CompletionMode>("together");
   const [recurMonths, setRecurMonths] = useState<number | null>(null);
+  const [recurDays, setRecurDays] = useState<number | null>(null);
   const [customRecurInput, setCustomRecurInput] = useState("");
   const [steps, setSteps] = useState<string[]>([]);
   const [stepDraft, setStepDraft] = useState("");
@@ -76,6 +84,7 @@ export function GoalModal({
       setOwner(editingGoal.owner);
       setCompletionMode(editingGoal.completionMode ?? "together");
       setRecurMonths(editingGoal.recurMonths ?? null);
+      setRecurDays(editingGoal.recurDays ?? null);
       setCustomRecurInput(
         editingGoal.recurMonths &&
           ![1, 2, 3, 6].includes(editingGoal.recurMonths)
@@ -92,6 +101,7 @@ export function GoalModal({
       setOwner("both");
       setCompletionMode("together");
       setRecurMonths(null);
+      setRecurDays(null);
       setCustomRecurInput("");
       setSteps([]);
     }
@@ -120,6 +130,7 @@ export function GoalModal({
         owner,
         completionMode: owner === "both" ? completionMode : "together",
         recurMonths: kind === "timeline" ? recurMonths : null,
+        recurDays: kind === "timeline" ? recurDays : null,
         steps,
       });
       onClose();
@@ -304,9 +315,23 @@ export function GoalModal({
               )}
 
               {/* Target Date (auto-computes horizon) + Recurring */}
-              {kind === "timeline" && (
-                <>
-                  <DatePicker value={targetDate} onChange={setTargetDate} />
+              {kind === "timeline" && (() => {
+                const dateLockCheck = editingGoal
+                  ? canEditTargetDate(editingGoal, "__check__", currentUser)
+                  : { allowed: true as const };
+
+                return (
+                  <>
+                    <DatePicker
+                      value={targetDate}
+                      onChange={setTargetDate}
+                      disabled={!dateLockCheck.allowed}
+                      lockReason={
+                        !dateLockCheck.allowed
+                          ? dateLockCheck.reason
+                          : undefined
+                      }
+                    />
 
                   <div>
                     <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500">
@@ -314,23 +339,30 @@ export function GoalModal({
                       Repeat After Completion
                     </label>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {RECUR_PRESETS.map((p) => (
-                        <button
-                          key={p.label}
-                          type="button"
-                          onClick={() => {
-                            setRecurMonths(p.months);
-                            setCustomRecurInput("");
-                          }}
-                          className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                            recurMonths === p.months && !customRecurInput
-                              ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                              : "border-zinc-200 bg-white text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
-                          }`}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
+                      {RECUR_PRESETS.map((p) => {
+                        const isSelected =
+                          !customRecurInput &&
+                          recurDays === p.days &&
+                          recurMonths === p.months;
+                        return (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() => {
+                              setRecurDays(p.days);
+                              setRecurMonths(p.months);
+                              setCustomRecurInput("");
+                            }}
+                            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                              isSelected
+                                ? "border-emerald-500 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                                : "border-zinc-200 bg-white text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
+                            }`}
+                          >
+                            {p.label}
+                          </button>
+                        );
+                      })}
                       <div className="flex items-center gap-1">
                         <input
                           type="number"
@@ -342,6 +374,7 @@ export function GoalModal({
                             setCustomRecurInput(val);
                             const n = Number(val);
                             if (Number.isInteger(n) && n >= 1 && n <= 36) {
+                              setRecurDays(null);
                               setRecurMonths(n);
                             }
                           }}
@@ -350,16 +383,24 @@ export function GoalModal({
                         />
                       </div>
                     </div>
-                    {recurMonths && (
+                    {recurDays ? (
                       <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
-                        Auto-schedules next cycle +{recurMonths}{" "}
-                        {recurMonths === 1 ? "month" : "months"} once marked
-                        done.
+                        Auto-schedules next cycle +{recurDays}{" "}
+                        {recurDays === 1 ? "day" : "days"} once marked done.
                       </p>
+                    ) : (
+                      recurMonths && (
+                        <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
+                          Auto-schedules next cycle +{recurMonths}{" "}
+                          {recurMonths === 1 ? "month" : "months"} once marked
+                          done.
+                        </p>
+                      )
                     )}
                   </div>
                 </>
-              )}
+                );
+              })()}
 
               {!editingGoal && kind === "timeline" && (
                 <div>

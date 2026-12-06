@@ -14,6 +14,7 @@ import {
   isGoalOwner,
   isGoalStatus,
   sanitizeDate,
+  sanitizeRecurDays,
   sanitizeRecurMonths,
   sanitizeText,
 } from "@/lib/validation";
@@ -85,8 +86,12 @@ export async function POST(request: Request) {
     owner === "both" && isCompletionMode(body.completionMode)
       ? body.completionMode
       : "together";
+  const recurDays =
+    kind === "timeline" ? sanitizeRecurDays(body.recurDays) : null;
   const recurMonths =
-    kind === "timeline" ? sanitizeRecurMonths(body.recurMonths) : null;
+    kind === "timeline" && !recurDays
+      ? sanitizeRecurMonths(body.recurMonths)
+      : null;
   const status = isGoalStatus(body.status) ? body.status : "dreaming";
 
   const rawSteps = Array.isArray(body.steps) ? body.steps : [];
@@ -110,6 +115,7 @@ export async function POST(request: Request) {
       owner,
       completionMode,
       recurMonths,
+      recurDays,
       status,
       isArchived: false,
       createdBy: session.user,

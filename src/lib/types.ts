@@ -11,6 +11,7 @@ export type GoalHorizon = "this_month" | "3_months" | "6_months" | "this_year";
 export type GoalOwner = "both" | "user1" | "user2";
 export type GoalStatus = "dreaming" | "in_progress" | "done";
 export type CompletionMode = "together" | "each";
+export type PenaltyStatus = "none" | "pending" | "assigned";
 
 export interface UserNames {
   user1: string;
@@ -45,12 +46,16 @@ export interface GoalDTO {
   owner: GoalOwner;
   completionMode: CompletionMode;
   recurMonths: number | null;
+  recurDays: number | null;
   status: GoalStatus;
   isArchived: boolean;
   createdBy: AppUser;
   completedBy: AppUser | null;
   completedAt: string | null;
   memoryNote: string | null;
+  penaltyStatus: PenaltyStatus;
+  penaltyText: string | null;
+  penaltyBy: AppUser | null;
   createdAt: string;
   updatedAt: string;
   steps: GoalStepDTO[];
@@ -99,6 +104,30 @@ export function getEffectiveHorizon(
     return computeHorizonFromDate(goal.targetDate, now);
   }
   return goal.horizon;
+}
+
+export function addDaysToDate(
+  baseDateStr: string | null,
+  days: number,
+  now = new Date()
+): string {
+  const base =
+    baseDateStr && /^\d{4}-\d{2}-\d{2}$/.test(baseDateStr)
+      ? new Date(`${baseDateStr}T12:00:00`)
+      : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0);
+
+  const target = new Date(
+    base.getFullYear(),
+    base.getMonth(),
+    base.getDate() + days,
+    12,
+    0,
+    0
+  );
+  const y = target.getFullYear();
+  const m = String(target.getMonth() + 1).padStart(2, "0");
+  const d = String(target.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 export function addMonthsToDate(

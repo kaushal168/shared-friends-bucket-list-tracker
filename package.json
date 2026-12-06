@@ -4,11 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:multi": "node scripts/with-env.mjs .env.multi.local npx next dev -p 3001",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
     "hash-passcode": "node scripts/hash-passcode.mjs",
     "db:push": "drizzle-kit push",
+    "db:push:multi": "node scripts/with-env.mjs .env.multi.local npx drizzle-kit push",
     "seed": "npx tsx scripts/seed.ts",
     "test": "vitest run"
   },
