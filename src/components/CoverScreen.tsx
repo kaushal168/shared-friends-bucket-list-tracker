@@ -246,6 +246,23 @@ export function CoverScreen({
         </p>
       )}
 
+      {/* Three matching decorative decoy corner marks so the unlock star blends into a 4-corner frame */}
+      {[
+        "top-6 left-6",
+        "top-6 right-6",
+        "bottom-6 left-6",
+      ].map((posClass) => (
+        <span
+          key={posClass}
+          aria-hidden="true"
+          className={`pointer-events-none fixed ${posClass} z-10 flex h-12 w-12 select-none items-center justify-center rounded-full text-zinc-400/70 dark:text-zinc-500/70`}
+        >
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
+            <path d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z" />
+          </svg>
+        </span>
+      ))}
+
       {/* Subtle corner emblem: decorative on desktop, stealth 1.5s long-press on mobile */}
       <button
         type="button"
