@@ -160,13 +160,14 @@ export function MemoriesView({
           <button
             type="button"
             onClick={onToggleShowArchived}
-            className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+            title="Show or hide completed wins archived from Timeline Goals"
+            className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
               showArchived
                 ? "border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-200"
-                : "border-zinc-200 bg-white/80 text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
+                : "border-zinc-200 bg-white/80 text-zinc-600 hover:border-zinc-300 hover:bg-white hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:border-white/20 dark:hover:bg-white/15 dark:hover:text-white"
             }`}
           >
-            {showArchived ? "Showing Archived" : "Include Archived"}
+            {showArchived ? "Showing Archived Wins" : "Archived Wins"}
           </button>
         </div>
       </div>
