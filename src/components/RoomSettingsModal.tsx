@@ -10,7 +10,7 @@ interface RoomSettingsModalProps {
   onClose: () => void;
   roomSlug: string;
   userNames: UserNames;
-  onNamesUpdated: (names: UserNames) => void;
+  onNamesUpdated: (names: UserNames, syncVersion?: number) => void;
 }
 
 export function RoomSettingsModal({
@@ -100,6 +100,7 @@ export function RoomSettingsModal({
         error?: string;
         user1Name?: string;
         user2Name?: string;
+        syncVersion?: number;
       };
 
       if (!res.ok) {
@@ -108,7 +109,10 @@ export function RoomSettingsModal({
       }
 
       if (data.user1Name && data.user2Name) {
-        onNamesUpdated({ user1: data.user1Name, user2: data.user2Name });
+        onNamesUpdated(
+          { user1: data.user1Name, user2: data.user2Name },
+          data.syncVersion
+        );
       }
       setCurrentPasscode("");
       setNewPasscode("");

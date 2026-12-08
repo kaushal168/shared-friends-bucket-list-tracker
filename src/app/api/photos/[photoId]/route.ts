@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
+import { touchSyncState } from "@/db/queries";
 import { goalPhotos, goals } from "@/db/schema";
 import { getCurrentSession } from "@/lib/session";
 
@@ -90,8 +91,10 @@ export async function DELETE(
     .set({ updatedAt: new Date() })
     .where(eq(goals.id, owned[0].goalId));
 
+  const sync = await touchSyncState(db, session.roomId, session.user);
   return NextResponse.json({
     deletedPhotoId: parsedId,
     goalId: owned[0].goalId,
+    syncVersion: sync.version,
   });
 }

@@ -3,6 +3,7 @@ import type { AppDatabase } from "./index";
 import { appMeta, goalPhotos, goals, goalSteps } from "./schema";
 import {
   normalizeGoalCategory,
+  type AppUser,
   type GoalDTO,
   type GoalPhotoDTO,
   type GoalStepDTO,
@@ -210,4 +211,64 @@ export async function incrementMultiPageViews(
     });
 
   return getMultiPageViews(db);
+}
+
+export interface SyncState {
+  version: number;
+  updatedBy: AppUser | null;
+}
+
+function syncMetaKey(roomId: number | null): string {
+  return roomId === null ? "sync:single" : `sync:room:${roomId}`;
+}
+
+export function parseSyncState(raw: string | undefined): SyncState {
+  if (!raw) return { version: 0, updatedBy: null };
+  const [verPart, actorPart] = raw.split(":");
+  const version = Number.parseInt(verPart ?? "0", 10);
+  const updatedBy =
+    actorPart === "user1" || actorPart === "user2" ? actorPart : null;
+  return {
+    version: Number.isFinite(version) && version > 0 ? version : 0,
+    updatedBy,
+  };
+}
+
+export async function getSyncState(
+  db: AppDatabase,
+  roomId: number | null
+): Promise<SyncState> {
+  const rows = await db
+    .select({ value: appMeta.value })
+    .from(appMeta)
+    .where(eq(appMeta.key, syncMetaKey(roomId)))
+    .limit(1);
+
+  return parseSyncState(rows[0]?.value);
+}
+
+export async function touchSyncState(
+  db: AppDatabase,
+  roomId: number | null,
+  actor: AppUser
+): Promise<SyncState> {
+  const key = syncMetaKey(roomId);
+  await db
+    .insert(appMeta)
+    .values({ key, value: `1:${actor}` })
+    .onConflictDoUpdate({
+      target: appMeta.key,
+      set: {
+        value: sql`CAST(CAST(COALESCE(NULLIF(substr(${appMeta.value}, 1, CASE WHEN instr(${appMeta.value}, ':') > 0 THEN instr(${appMeta.value}, ':') - 1 ELSE length(${appMeta.value}) END), ''), '0') AS INTEGER) + 1 AS TEXT) || ':' || ${actor}`,
+      },
+    });
+
+  return getSyncState(db, roomId);
+}
+
+export async function deleteRoomSyncState(
+  db: AppDatabase,
+  roomId: number
+): Promise<void> {
+  await db.delete(appMeta).where(eq(appMeta.key, syncMetaKey(roomId)));
 }

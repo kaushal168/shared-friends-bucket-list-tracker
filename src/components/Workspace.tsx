@@ -54,6 +54,7 @@ interface WorkspaceProps {
   user: AppUser;
   userNames: UserNames;
   initialGoals: GoalDTO[];
+  initialSyncVersion?: number;
 }
 
 type ActiveTab = "timeline" | "bucket" | "memories";
@@ -98,6 +99,7 @@ export function Workspace({
   user,
   userNames: initialUserNames,
   initialGoals,
+  initialSyncVersion = 0,
 }: WorkspaceProps) {
   const [userNames, setUserNames] = useState<UserNames>(initialUserNames);
   const [goals, setGoals] = useState<GoalDTO[]>(initialGoals);
@@ -118,6 +120,13 @@ export function Workspace({
     undo?: () => void;
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const syncVersionRef = useRef<number>(initialSyncVersion);
+  const inFlightMutationsRef = useRef<number>(0);
+  const syncInFlightRef = useRef<boolean>(false);
+  const showArchivedRef = useRef<boolean>(showArchived);
+  showArchivedRef.current = showArchived;
+  const userNamesRef = useRef<UserNames>(userNames);
+  userNamesRef.current = userNames;
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("orbit-theme");
@@ -278,19 +287,122 @@ export function Workspace({
     window.location.assign("/");
   };
 
-  const reloadGoals = async (includeArchived: boolean) => {
-    const res = await fetch(
-      `/api/goals${includeArchived ? "?archived=true" : ""}`
-    );
-    if (res.status === 401) {
-      window.location.assign("/");
-      return;
-    }
-    if (res.ok) {
-      const data = (await res.json()) as { goals: GoalDTO[] };
-      setGoals(data.goals);
+  const applySyncVersion = (nextVersion?: number) => {
+    if (typeof nextVersion === "number" && nextVersion > syncVersionRef.current) {
+      syncVersionRef.current = nextVersion;
     }
   };
+
+  const trackMutation = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    inFlightMutationsRef.current += 1;
+    try {
+      return await fn();
+    } finally {
+      inFlightMutationsRef.current = Math.max(
+        0,
+        inFlightMutationsRef.current - 1
+      );
+    }
+  };
+
+  const reloadGoals = async (includeArchived: boolean): Promise<boolean> => {
+    const res = await fetch(
+      `/api/goals${includeArchived ? "?archived=true" : ""}`,
+      { cache: "no-store" }
+    );
+    if (res.status === 401 || res.status === 404) {
+      window.location.assign("/");
+      return false;
+    }
+    if (!res.ok) return false;
+    const data = (await res.json()) as {
+      goals: GoalDTO[];
+      syncVersion?: number;
+      userNames?: UserNames;
+    };
+    setGoals(data.goals);
+    if (data.userNames) {
+      setUserNames(data.userNames);
+    }
+    applySyncVersion(data.syncVersion);
+    return true;
+  };
+
+  useEffect(() => {
+    if (signingOut) return;
+
+    const checkForUpdates = async () => {
+      if (
+        document.visibilityState !== "visible" ||
+        inFlightMutationsRef.current > 0 ||
+        syncInFlightRef.current
+      ) {
+        return;
+      }
+
+      syncInFlightRef.current = true;
+      try {
+        const res = await fetch("/api/sync", { cache: "no-store" });
+        if (res.status === 401 || res.status === 404) {
+          window.location.assign("/");
+          return;
+        }
+        if (!res.ok) return;
+
+        const data = (await res.json()) as {
+          version?: number;
+          updatedBy?: AppUser | null;
+        };
+
+        if (
+          typeof data.version === "number" &&
+          data.version !== syncVersionRef.current &&
+          inFlightMutationsRef.current === 0
+        ) {
+          const ok = await reloadGoals(showArchivedRef.current);
+          if (ok) {
+            syncVersionRef.current = data.version;
+            if (data.updatedBy && data.updatedBy !== user) {
+              const partnerName = getOwnerLabel(
+                data.updatedBy,
+                userNamesRef.current
+              );
+              showToast(`Synced update from ${partnerName} ✨`, {
+                durationMs: 2600,
+              });
+            } else if (data.updatedBy === user) {
+              showToast("Synced latest changes ✨", { durationMs: 2200 });
+            }
+          }
+        }
+      } catch {
+        // Ignore transient offline/network errors during background sync
+      } finally {
+        syncInFlightRef.current = false;
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void checkForUpdates();
+    }, 6000);
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") {
+        void checkForUpdates();
+      }
+    };
+
+    window.addEventListener("focus", onFocusOrVisible);
+    window.addEventListener("online", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", onFocusOrVisible);
+      window.removeEventListener("online", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [signingOut, user]);
 
   const handleToggleArchived = async () => {
     const next = !showArchived;
@@ -312,36 +424,50 @@ export function Workspace({
     steps: string[];
   }) => {
     if (payload.id) {
-      const res = await fetch(`/api/goals/${payload.id}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-client-date": toLocalDateStr(),
-        },
-        body: JSON.stringify(payload),
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${payload.id}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "x-client-date": toLocalDateStr(),
+          },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          showToast(err.error || "Could not update goal.");
+          return;
+        }
+        const { goal, syncVersion } = (await res.json()) as {
+          goal: GoalDTO;
+          syncVersion?: number;
+        };
+        applySyncVersion(syncVersion);
+        setGoals((prev) => prev.map((g) => (g.id === goal.id ? goal : g)));
       });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        showToast(err.error || "Could not update goal.");
-        return;
-      }
-      const { goal } = (await res.json()) as { goal: GoalDTO };
-      setGoals((prev) => prev.map((g) => (g.id === goal.id ? goal : g)));
     } else {
-      const res = await fetch("/api/goals", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-client-date": toLocalDateStr(),
-        },
-        body: JSON.stringify(payload),
+      await trackMutation(async () => {
+        const res = await fetch("/api/goals", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-client-date": toLocalDateStr(),
+          },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          showToast("Could not save goal.");
+          return;
+        }
+        const { goal, syncVersion } = (await res.json()) as {
+          goal: GoalDTO;
+          syncVersion?: number;
+        };
+        applySyncVersion(syncVersion);
+        setGoals((prev) => [goal, ...prev]);
       });
-      if (!res.ok) {
-        showToast("Could not save goal.");
-        return;
-      }
-      const { goal } = (await res.json()) as { goal: GoalDTO };
-      setGoals((prev) => [goal, ...prev]);
     }
   };
 
@@ -377,49 +503,53 @@ export function Workspace({
     }
 
     try {
-      const res = await fetch(`/api/goals/${goal.id}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-client-date": toLocalDateStr(),
-        },
-        body: JSON.stringify({ status }),
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goal.id}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "x-client-date": toLocalDateStr(),
+          },
+          body: JSON.stringify({ status }),
+        });
+        if (!res.ok) throw new Error("Failed");
+
+        const data = (await res.json()) as {
+          goal: GoalDTO;
+          nextRecurringGoal?: GoalDTO | null;
+          splitCompletedGoal?: GoalDTO | null;
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
+
+        if (data.splitCompletedGoal) {
+          const remainingFriend = getOwnerLabel(getOtherUser(user), userNames);
+          setGoals((prev) => [
+            data.splitCompletedGoal!,
+            ...prev.map((g) => (g.id === data.goal.id ? data.goal : g)),
+          ]);
+          setMemoryGoal(data.splitCompletedGoal);
+          showToast(
+            `Logged your win! Remaining goal passed to ${remainingFriend}.`
+          );
+          return;
+        }
+
+        setGoals((prev) => {
+          const updatedList = prev.map((g) =>
+            g.id === data.goal.id ? data.goal : g
+          );
+          return data.nextRecurringGoal
+            ? [data.nextRecurringGoal, ...updatedList]
+            : updatedList;
+        });
+
+        if (data.nextRecurringGoal) {
+          showToast(
+            `Next cycle scheduled for ${data.nextRecurringGoal.targetDate ?? "next horizon"}!`
+          );
+        }
       });
-      if (!res.ok) throw new Error("Failed");
-
-      const data = (await res.json()) as {
-        goal: GoalDTO;
-        nextRecurringGoal?: GoalDTO | null;
-        splitCompletedGoal?: GoalDTO | null;
-      };
-
-      if (data.splitCompletedGoal) {
-        const remainingFriend = getOwnerLabel(getOtherUser(user), userNames);
-        setGoals((prev) => [
-          data.splitCompletedGoal!,
-          ...prev.map((g) => (g.id === data.goal.id ? data.goal : g)),
-        ]);
-        setMemoryGoal(data.splitCompletedGoal);
-        showToast(
-          `Logged your win! Remaining goal passed to ${remainingFriend}.`
-        );
-        return;
-      }
-
-      setGoals((prev) => {
-        const updatedList = prev.map((g) =>
-          g.id === data.goal.id ? data.goal : g
-        );
-        return data.nextRecurringGoal
-          ? [data.nextRecurringGoal, ...updatedList]
-          : updatedList;
-      });
-
-      if (data.nextRecurringGoal) {
-        showToast(
-          `Next cycle scheduled for ${data.nextRecurringGoal.targetDate ?? "next horizon"}!`
-        );
-      }
     } catch {
       setGoals(prevGoals);
       showToast("Sync failed, rolled back change.");
@@ -447,12 +577,18 @@ export function Workspace({
     );
 
     try {
-      const res = await fetch(`/api/goals/${goalId}/steps/${stepId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isDone }),
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goalId}/steps/${stepId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isDone }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = (await res.json().catch(() => ({}))) as {
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
       });
-      if (!res.ok) throw new Error("Failed");
     } catch {
       setGoals(prevGoals);
       showToast("Could not update step, rolled back.");
@@ -477,12 +613,18 @@ export function Workspace({
     );
 
     try {
-      const res = await fetch(`/api/goals/${goalId}/steps/${stepId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label }),
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goalId}/steps/${stepId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ label }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = (await res.json().catch(() => ({}))) as {
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
       });
-      if (!res.ok) throw new Error("Failed");
     } catch {
       setGoals(prevGoals);
       showToast("Could not edit step, rolled back.");
@@ -491,18 +633,21 @@ export function Workspace({
 
   const handleAddStep = async (goalId: number, label: string) => {
     try {
-      const res = await fetch(`/api/goals/${goalId}/steps`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ label }),
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goalId}/steps`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ label }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const { step, syncVersion } = await res.json();
+        applySyncVersion(syncVersion);
+        setGoals((prev) =>
+          prev.map((g) =>
+            g.id === goalId ? { ...g, steps: [...g.steps, step] } : g
+          )
+        );
       });
-      if (!res.ok) throw new Error("Failed");
-      const { step } = await res.json();
-      setGoals((prev) =>
-        prev.map((g) =>
-          g.id === goalId ? { ...g, steps: [...g.steps, step] } : g
-        )
-      );
     } catch {
       showToast("Could not add step.");
     }
@@ -524,40 +669,52 @@ export function Workspace({
       )
     );
     try {
-      const res = await fetch(`/api/goals/${goalId}/steps/${stepId}`, {
-        method: "DELETE",
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goalId}/steps/${stepId}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = (await res.json().catch(() => ({}))) as {
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
       });
-      if (!res.ok) throw new Error("Failed");
 
       if (deletedStep) {
         showToast("Step removed", {
           durationMs: 5000,
           undo: async () => {
             try {
-              const restoreRes = await fetch(`/api/goals/${goalId}/steps`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  label: deletedStep.label,
-                  insertAt: deletedIndex,
-                  isDone: deletedStep.isDone,
-                }),
+              await trackMutation(async () => {
+                const restoreRes = await fetch(`/api/goals/${goalId}/steps`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    label: deletedStep.label,
+                    insertAt: deletedIndex,
+                    isDone: deletedStep.isDone,
+                  }),
+                });
+                if (!restoreRes.ok) throw new Error("Failed");
+                const { step, syncVersion } = await restoreRes.json();
+                applySyncVersion(syncVersion);
+                setGoals((prev) =>
+                  prev.map((g) => {
+                    if (g.id !== goalId) return g;
+                    const nextSteps = [...g.steps];
+                    const idx = Math.max(
+                      0,
+                      Math.min(nextSteps.length, deletedIndex)
+                    );
+                    nextSteps.splice(idx, 0, step);
+                    return {
+                      ...g,
+                      steps: nextSteps.map((s, i) => ({ ...s, sortOrder: i })),
+                    };
+                  })
+                );
+                showToast("Step restored.");
               });
-              if (!restoreRes.ok) throw new Error("Failed");
-              const { step } = await restoreRes.json();
-              setGoals((prev) =>
-                prev.map((g) => {
-                  if (g.id !== goalId) return g;
-                  const nextSteps = [...g.steps];
-                  const idx = Math.max(0, Math.min(nextSteps.length, deletedIndex));
-                  nextSteps.splice(idx, 0, step);
-                  return {
-                    ...g,
-                    steps: nextSteps.map((s, i) => ({ ...s, sortOrder: i })),
-                  };
-                })
-              );
-              showToast("Step restored.");
             } catch {
               showToast("Could not restore step.");
             }
@@ -576,30 +733,33 @@ export function Workspace({
     if (!sourceStep) return;
 
     try {
-      const res = await fetch(`/api/goals/${goalId}/steps`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          label: sourceStep.label,
-          afterStepId: stepId,
-          isDone: false,
-        }),
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goalId}/steps`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            label: sourceStep.label,
+            afterStepId: stepId,
+            isDone: false,
+          }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const { step, syncVersion } = await res.json();
+        applySyncVersion(syncVersion);
+        setGoals((prev) =>
+          prev.map((g) => {
+            if (g.id !== goalId) return g;
+            const idx = g.steps.findIndex((s) => s.id === stepId);
+            const nextSteps = [...g.steps];
+            nextSteps.splice(idx >= 0 ? idx + 1 : nextSteps.length, 0, step);
+            return {
+              ...g,
+              steps: nextSteps.map((s, i) => ({ ...s, sortOrder: i })),
+            };
+          })
+        );
+        showToast("Step copied below.");
       });
-      if (!res.ok) throw new Error("Failed");
-      const { step } = await res.json();
-      setGoals((prev) =>
-        prev.map((g) => {
-          if (g.id !== goalId) return g;
-          const idx = g.steps.findIndex((s) => s.id === stepId);
-          const nextSteps = [...g.steps];
-          nextSteps.splice(idx >= 0 ? idx + 1 : nextSteps.length, 0, step);
-          return {
-            ...g,
-            steps: nextSteps.map((s, i) => ({ ...s, sortOrder: i })),
-          };
-        })
-      );
-      showToast("Step copied below.");
     } catch {
       showToast("Could not duplicate step.");
     }
@@ -622,12 +782,18 @@ export function Workspace({
     );
 
     try {
-      const res = await fetch(`/api/goals/${goalId}/steps/reorder`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stepIds: orderedStepIds }),
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goalId}/steps/reorder`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stepIds: orderedStepIds }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = (await res.json().catch(() => ({}))) as {
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
       });
-      if (!res.ok) throw new Error("Failed");
     } catch {
       setGoals(prevGoals);
       showToast("Could not reorder steps, rolled back.");
@@ -638,14 +804,20 @@ export function Workspace({
     const prevGoals = goals;
     setGoals((prev) => prev.filter((g) => g.id !== goalId));
     try {
-      const res = await fetch(`/api/goals/${goalId}`, {
-        method: "DELETE",
-        headers: { "x-client-date": toLocalDateStr() },
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goalId}`, {
+          method: "DELETE",
+          headers: { "x-client-date": toLocalDateStr() },
+        });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as { error?: string };
+          throw new Error(err.error || "Could not delete goal.");
+        }
+        const data = (await res.json().catch(() => ({}))) as {
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
       });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        throw new Error(err.error || "Could not delete goal.");
-      }
     } catch (err) {
       setGoals(prevGoals);
       showToast(
@@ -663,31 +835,37 @@ export function Workspace({
       | { penaltyAction: "settle" }
   ) => {
     try {
-      const res = await fetch(`/api/goals/${goalId}`, {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "x-client-date": toLocalDateStr(),
-        },
-        body: JSON.stringify(action),
-      });
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string };
-        showToast(err.error || "Could not update deadline.");
-        return;
-      }
-      const { goal } = (await res.json()) as { goal: GoalDTO };
-      setGoals((prev) => prev.map((g) => (g.id === goal.id ? goal : g)));
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goalId}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "x-client-date": toLocalDateStr(),
+          },
+          body: JSON.stringify(action),
+        });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => ({}))) as { error?: string };
+          showToast(err.error || "Could not update deadline.");
+          return;
+        }
+        const { goal, syncVersion } = (await res.json()) as {
+          goal: GoalDTO;
+          syncVersion?: number;
+        };
+        applySyncVersion(syncVersion);
+        setGoals((prev) => prev.map((g) => (g.id === goal.id ? goal : g)));
 
-      if (action.penaltyAction === "extend") {
-        showToast(`Extended by ${action.days} days.`);
-      } else if (action.penaltyAction === "request_pick") {
-        showToast("No-veto pick requested from your partner!");
-      } else if (action.penaltyAction === "assign_pick") {
-        showToast("No-veto pick locked in!");
-      } else if (action.penaltyAction === "settle") {
-        showToast("Pick settled! Target date refreshed.");
-      }
+        if (action.penaltyAction === "extend") {
+          showToast(`Extended by ${action.days} days.`);
+        } else if (action.penaltyAction === "request_pick") {
+          showToast("No-veto pick requested from your partner!");
+        } else if (action.penaltyAction === "assign_pick") {
+          showToast("No-veto pick locked in!");
+        } else if (action.penaltyAction === "settle") {
+          showToast("Pick settled! Target date refreshed.");
+        }
+      });
     } catch {
       showToast("Network error while updating goal.");
     }
@@ -702,14 +880,20 @@ export function Workspace({
     );
     showToast("Stopped repeating for this goal.");
     try {
-      const res = await fetch(`/api/goals/${goalId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ recurMonths: null, recurDays: null }),
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goalId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ recurMonths: null, recurDays: null }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const { goal, syncVersion } = (await res.json()) as {
+          goal: GoalDTO;
+          syncVersion?: number;
+        };
+        applySyncVersion(syncVersion);
+        setGoals((prev) => prev.map((g) => (g.id === goal.id ? goal : g)));
       });
-      if (!res.ok) throw new Error("Failed");
-      const { goal } = (await res.json()) as { goal: GoalDTO };
-      setGoals((prev) => prev.map((g) => (g.id === goal.id ? goal : g)));
     } catch {
       setGoals(prevGoals);
       showToast("Could not stop repeating, rolled back.");
@@ -724,12 +908,18 @@ export function Workspace({
         : prev.filter((g) => g.id !== goalId)
     );
     try {
-      const res = await fetch(`/api/goals/${goalId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isArchived }),
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goalId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isArchived }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = (await res.json().catch(() => ({}))) as {
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
       });
-      if (!res.ok) throw new Error("Failed");
     } catch {
       setGoals(prevGoals);
       showToast("Could not update archive state.");
@@ -741,64 +931,74 @@ export function Workspace({
     memoryNote: string,
     pendingPhotos: PendingPhotoUpload[]
   ) => {
-    const prevGoals = goals;
-    setGoals((prev) =>
-      prev.map((g) => (g.id === goalId ? { ...g, memoryNote } : g))
-    );
-
-    const noteRes = await fetch(`/api/goals/${goalId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ memoryNote }),
-    });
-    if (!noteRes.ok) {
-      setGoals(prevGoals);
-      showToast("Could not save memory note.");
-      throw new Error("Could not save memory note.");
-    }
-
-    const uploadedPhotos: GoalPhotoDTO[] = [];
-    for (const item of pendingPhotos) {
-      const photoRes = await fetch(`/api/goals/${goalId}/photos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mimeType: item.mimeType,
-          data: item.base64Data,
-          caption: item.caption,
-        }),
-      });
-      if (!photoRes.ok) {
-        const errData = (await photoRes.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        if (uploadedPhotos.length > 0) {
-          setGoals((prev) =>
-            prev.map((g) =>
-              g.id === goalId
-                ? { ...g, photos: [...(g.photos ?? []), ...uploadedPhotos] }
-                : g
-            )
-          );
-        }
-        throw new Error(errData.error || "Could not upload photo.");
-      }
-      const { photo } = (await photoRes.json()) as { photo: GoalPhotoDTO };
-      uploadedPhotos.push(photo);
-    }
-
-    if (uploadedPhotos.length > 0) {
+    await trackMutation(async () => {
+      const prevGoals = goals;
       setGoals((prev) =>
-        prev.map((g) =>
-          g.id === goalId
-            ? { ...g, photos: [...(g.photos ?? []), ...uploadedPhotos] }
-            : g
-        )
+        prev.map((g) => (g.id === goalId ? { ...g, memoryNote } : g))
       );
-      showToast(
-        `Saved memory with ${uploadedPhotos.length} ${uploadedPhotos.length === 1 ? "photo" : "photos"}!`
-      );
-    }
+
+      const noteRes = await fetch(`/api/goals/${goalId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memoryNote }),
+      });
+      if (!noteRes.ok) {
+        setGoals(prevGoals);
+        showToast("Could not save memory note.");
+        throw new Error("Could not save memory note.");
+      }
+      const noteData = (await noteRes.json().catch(() => ({}))) as {
+        syncVersion?: number;
+      };
+      applySyncVersion(noteData.syncVersion);
+
+      const uploadedPhotos: GoalPhotoDTO[] = [];
+      for (const item of pendingPhotos) {
+        const photoRes = await fetch(`/api/goals/${goalId}/photos`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mimeType: item.mimeType,
+            data: item.base64Data,
+            caption: item.caption,
+          }),
+        });
+        if (!photoRes.ok) {
+          const errData = (await photoRes.json().catch(() => ({}))) as {
+            error?: string;
+          };
+          if (uploadedPhotos.length > 0) {
+            setGoals((prev) =>
+              prev.map((g) =>
+                g.id === goalId
+                  ? { ...g, photos: [...(g.photos ?? []), ...uploadedPhotos] }
+                  : g
+              )
+            );
+          }
+          throw new Error(errData.error || "Could not upload photo.");
+        }
+        const { photo, syncVersion } = (await photoRes.json()) as {
+          photo: GoalPhotoDTO;
+          syncVersion?: number;
+        };
+        applySyncVersion(syncVersion);
+        uploadedPhotos.push(photo);
+      }
+
+      if (uploadedPhotos.length > 0) {
+        setGoals((prev) =>
+          prev.map((g) =>
+            g.id === goalId
+              ? { ...g, photos: [...(g.photos ?? []), ...uploadedPhotos] }
+              : g
+          )
+        );
+        showToast(
+          `Saved memory with ${uploadedPhotos.length} ${uploadedPhotos.length === 1 ? "photo" : "photos"}!`
+        );
+      }
+    });
   };
 
   const handleDeletePhoto = async (goalId: number, photoId: number) => {
@@ -814,9 +1014,15 @@ export function Workspace({
       )
     );
     try {
-      const res = await fetch(`/api/photos/${photoId}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed");
-      showToast("Photo removed.");
+      await trackMutation(async () => {
+        const res = await fetch(`/api/photos/${photoId}`, { method: "DELETE" });
+        if (!res.ok) throw new Error("Failed");
+        const data = (await res.json().catch(() => ({}))) as {
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
+        showToast("Photo removed.");
+      });
     } catch {
       setGoals(prevGoals);
       showToast("Could not delete photo, rolled back.");
@@ -1158,8 +1364,9 @@ export function Workspace({
           onClose={() => setRoomSettingsOpen(false)}
           roomSlug={roomSlug}
           userNames={userNames}
-          onNamesUpdated={(next) => {
+          onNamesUpdated={(next, syncVersion) => {
             setUserNames(next);
+            applySyncVersion(syncVersion);
             showToast("Room settings updated");
           }}
         />

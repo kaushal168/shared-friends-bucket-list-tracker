@@ -1,8 +1,13 @@
 import { eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { getGoalWithSteps, listGoalsWithSteps } from "@/db/queries";
-import { goals, goalSteps } from "@/db/schema";
+import {
+  getGoalWithSteps,
+  getSyncState,
+  listGoalsWithSteps,
+  touchSyncState,
+} from "@/db/queries";
+import { goals, goalSteps, rooms } from "@/db/schema";
 import { MULTI_MODE_LIMITS } from "@/lib/app-mode";
 import { resolveClientDateNow } from "@/lib/deadline-rules";
 import { getCurrentSession } from "@/lib/session";
@@ -30,8 +35,40 @@ export async function GET(request: Request) {
   const includeArchived = searchParams.get("archived") === "true";
 
   const db = await getDb();
-  const items = await listGoalsWithSteps(db, includeArchived, session.roomId);
-  return NextResponse.json({ goals: items });
+
+  let userNames: { user1: string; user2: string } | undefined;
+  if (session.mode === "multi" && session.roomId !== null) {
+    const roomRows = await db
+      .select({
+        user1Name: rooms.user1Name,
+        user2Name: rooms.user2Name,
+      })
+      .from(rooms)
+      .where(eq(rooms.id, session.roomId))
+      .limit(1);
+
+    if (!roomRows[0]) {
+      return NextResponse.json({ error: "Room not found" }, { status: 404 });
+    }
+    userNames = {
+      user1: roomRows[0].user1Name,
+      user2: roomRows[0].user2Name,
+    };
+  }
+
+  const [items, sync] = await Promise.all([
+    listGoalsWithSteps(db, includeArchived, session.roomId),
+    getSyncState(db, session.roomId),
+  ]);
+
+  return NextResponse.json(
+    {
+      goals: items,
+      syncVersion: sync.version,
+      ...(userNames ? { userNames } : {}),
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(request: Request) {
@@ -145,6 +182,10 @@ export async function POST(request: Request) {
   // Keep lint happy if isNull is imported for parity
   void isNull;
 
+  const sync = await touchSyncState(db, session.roomId, session.user);
   const fullGoal = await getGoalWithSteps(db, created.id, session.roomId);
-  return NextResponse.json({ goal: fullGoal }, { status: 201 });
+  return NextResponse.json(
+    { goal: fullGoal, syncVersion: sync.version },
+    { status: 201 }
+  );
 }

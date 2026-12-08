@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { getGoalWithSteps } from "@/db/queries";
+import { getGoalWithSteps, touchSyncState } from "@/db/queries";
 import { goals, goalSteps } from "@/db/schema";
 import {
   addDaysToDateStr,
@@ -130,6 +130,7 @@ export async function PATCH(
       })
       .where(and(eq(goals.id, goalId), scopeRoom(session.roomId)));
 
+    const sync = await touchSyncState(db, session.roomId, session.user);
     const updatedGoal = await getGoalWithSteps(db, goalId, session.roomId);
     const splitCompletedGoal = splitCompletedRow
       ? await getGoalWithSteps(db, splitCompletedRow.id, session.roomId)
@@ -138,6 +139,7 @@ export async function PATCH(
     return NextResponse.json({
       goal: updatedGoal,
       splitCompletedGoal,
+      syncVersion: sync.version,
     });
   }
 
@@ -380,11 +382,13 @@ export async function PATCH(
     .update(goals)
     .set(patch)
     .where(and(eq(goals.id, goalId), scopeRoom(session.roomId)));
+  const sync = await touchSyncState(db, session.roomId, session.user);
   const updated = await getGoalWithSteps(db, goalId, session.roomId);
 
   return NextResponse.json({
     goal: updated,
     nextRecurringGoal,
+    syncVersion: sync.version,
   });
 }
 
@@ -427,5 +431,6 @@ export async function DELETE(
     .delete(goals)
     .where(and(eq(goals.id, goalId), scopeRoom(session.roomId)));
 
-  return NextResponse.json({ deletedId: goalId });
+  const sync = await touchSyncState(db, session.roomId, session.user);
+  return NextResponse.json({ deletedId: goalId, syncVersion: sync.version });
 }

@@ -1,7 +1,11 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { listGoalsWithSteps } from "@/db/queries";
+import {
+  deleteRoomSyncState,
+  listGoalsWithSteps,
+  touchSyncState,
+} from "@/db/queries";
 import { rooms } from "@/db/schema";
 import { getAppMode } from "@/lib/app-mode";
 import { hashPasscode, verifyPasscodeHash } from "@/lib/auth-crypto";
@@ -144,10 +148,12 @@ export async function PATCH(request: Request) {
   }
 
   await db.update(rooms).set(patch).where(eq(rooms.id, room.id));
+  const sync = await touchSyncState(db, room.id, session.user);
 
   return NextResponse.json({
     user1Name: patch.user1Name ?? room.user1Name,
     user2Name: patch.user2Name ?? room.user2Name,
+    syncVersion: sync.version,
   });
 }
 
@@ -192,6 +198,7 @@ export async function DELETE(request: Request) {
   }
 
   await db.delete(rooms).where(eq(rooms.id, room.id));
+  await deleteRoomSyncState(db, room.id);
   const response = NextResponse.json({ deleted: true });
   response.cookies.set(SESSION_COOKIE_NAME, "", getSessionCookieOptions(0));
   return response;

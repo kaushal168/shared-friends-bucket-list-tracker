@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
+import { touchSyncState } from "@/db/queries";
 import { goals, goalSteps } from "@/db/schema";
 import { getCurrentSession } from "@/lib/session";
 
@@ -79,5 +80,6 @@ export async function PATCH(
     .set({ updatedAt: new Date() })
     .where(eq(goals.id, goalId));
 
-  return NextResponse.json({ ok: true });
+  const sync = await touchSyncState(db, session.roomId, session.user);
+  return NextResponse.json({ ok: true, syncVersion: sync.version });
 }

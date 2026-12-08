@@ -4,6 +4,7 @@ import { Workspace } from "@/components/Workspace";
 import { getDb } from "@/db";
 import {
   getMultiPageViews,
+  getSyncState,
   listGoalsWithSteps,
 } from "@/db/queries";
 import { rooms } from "@/db/schema";
@@ -83,7 +84,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       );
     }
 
-    const initialGoals = await listGoalsWithSteps(db, false, room.id);
+    const [initialGoals, syncState] = await Promise.all([
+      listGoalsWithSteps(db, false, room.id),
+      getSyncState(db, room.id),
+    ]);
 
     return (
       <Workspace
@@ -92,12 +96,16 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         user={session.user}
         userNames={{ user1: room.user1Name, user2: room.user2Name }}
         initialGoals={initialGoals}
+        initialSyncVersion={syncState.version}
       />
     );
   }
 
   await ensureSeeded(db);
-  const initialGoals = await listGoalsWithSteps(db, false, null);
+  const [initialGoals, syncState] = await Promise.all([
+    listGoalsWithSteps(db, false, null),
+    getSyncState(db, null),
+  ]);
   const userNames = getUserNames();
 
   return (
@@ -106,6 +114,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       user={session.user}
       userNames={userNames}
       initialGoals={initialGoals}
+      initialSyncVersion={syncState.version}
     />
   );
 }

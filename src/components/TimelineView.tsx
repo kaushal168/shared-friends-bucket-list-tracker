@@ -29,6 +29,7 @@ import {
   isSameDayTargetLocked,
 } from "@/lib/deadline-rules";
 import {
+  CATEGORY_META,
   getCategoryMeta,
   getEffectiveHorizon,
   getOtherUser,
@@ -37,6 +38,7 @@ import {
   HORIZON_META,
   OWNER_STYLE,
   type AppUser,
+  type GoalCategory,
   type GoalDTO,
   type GoalHorizon,
   type GoalOwner,
@@ -112,6 +114,7 @@ export function TimelineView({
   const [horizonFilter, setHorizonFilter] = useState<GoalHorizon | "all">(
     "all"
   );
+  const [catFilter, setCatFilter] = useState<GoalCategory | "all">("all");
   const [ownerFilter, setOwnerFilter] = useState<GoalOwner | "all">("all");
   const [sortBy, setSortBy] = useState<TimelineSort>("deadline");
   const [stepInputs, setStepInputs] = useState<Record<number, string>>({});
@@ -125,6 +128,7 @@ export function TimelineView({
       if (g.kind !== "timeline") return false;
       const effHorizon = getEffectiveHorizon(g);
       if (horizonFilter !== "all" && effHorizon !== horizonFilter) return false;
+      if (catFilter !== "all" && g.category !== catFilter) return false;
       if (ownerFilter !== "all" && g.owner !== ownerFilter) return false;
       return true;
     });
@@ -153,7 +157,10 @@ export function TimelineView({
       }
       return b.updatedAt.localeCompare(a.updatedAt);
     });
-  }, [goals, horizonFilter, ownerFilter, sortBy]);
+  }, [goals, horizonFilter, catFilter, ownerFilter, sortBy]);
+
+  const hasActiveFilters =
+    horizonFilter !== "all" || catFilter !== "all" || ownerFilter !== "all";
 
   const otherUserLabel = getOwnerLabel(getOtherUser(currentUser), userNames);
 
@@ -243,6 +250,37 @@ export function TimelineView({
           </div>
         </div>
 
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCatFilter("all")}
+            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+              catFilter === "all"
+                ? "bg-zinc-900 text-white dark:bg-white dark:text-zinc-900"
+                : "bg-white/80 text-zinc-600 hover:bg-white hover:text-zinc-900 dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
+            }`}
+          >
+            All Categories
+          </button>
+          {(Object.keys(CATEGORY_META) as GoalCategory[]).map((cat) => {
+            const meta = CATEGORY_META[cat];
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCatFilter(cat)}
+                className={`cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                  catFilter === cat
+                    ? `${meta.badgeClass} ring-2 ring-violet-500/30`
+                    : "border-transparent bg-white/80 text-zinc-600 hover:bg-white hover:text-zinc-900 dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
+                }`}
+              >
+                {meta.emoji} {meta.label}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Spin Me Spotlight */}
         {(() => {
           const pickedGoal = pickedGoalId
@@ -311,10 +349,10 @@ export function TimelineView({
               key={o}
               type="button"
               onClick={() => setOwnerFilter(o)}
-              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+              className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition ${
                 ownerFilter === o
                   ? "border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-200"
-                  : "border-zinc-200/80 bg-white/70 text-zinc-500 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400"
+                  : "border-zinc-200/80 bg-white/70 text-zinc-500 hover:border-zinc-300 hover:text-zinc-800 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:text-zinc-200"
               }`}
             >
               {o === "all" ? "Everyone" : getOwnerLabel(o, userNames)}
@@ -327,11 +365,28 @@ export function TimelineView({
       {filtered.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-zinc-300/80 bg-white/50 p-10 text-center dark:border-white/15 dark:bg-white/5">
           <p className="font-display text-base font-semibold">
-            No timeline goals here yet!
+            {hasActiveFilters
+              ? "No timeline goals match those filters"
+              : "No timeline goals here yet!"}
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Add a goal with a target date to place it automatically in a horizon.
+            {hasActiveFilters
+              ? "Try switching horizon, category, or partner filters."
+              : "Add a goal with a target date to place it automatically in a horizon."}
           </p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={() => {
+                setHorizonFilter("all");
+                setCatFilter("all");
+                setOwnerFilter("all");
+              }}
+              className="mt-4 cursor-pointer rounded-full border border-zinc-200/80 bg-white px-4 py-1.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50 dark:border-white/15 dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/15"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

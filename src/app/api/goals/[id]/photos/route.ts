@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
+import { touchSyncState } from "@/db/queries";
 import { goalPhotos, goals } from "@/db/schema";
 import { MULTI_MODE_LIMITS, SINGLE_MODE_LIMITS } from "@/lib/app-mode";
 import { validatePhotoPayload } from "@/lib/photo-validation";
@@ -93,12 +94,14 @@ export async function POST(
     .set({ updatedAt: now })
     .where(eq(goals.id, goalId));
 
+  const sync = await touchSyncState(db, session.roomId, session.user);
   return NextResponse.json(
     {
       photo: {
         ...created,
         createdAt: created.createdAt.toISOString(),
       },
+      syncVersion: sync.version,
     },
     { status: 201 }
   );

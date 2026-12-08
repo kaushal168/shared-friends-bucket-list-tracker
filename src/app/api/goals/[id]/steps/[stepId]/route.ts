@@ -1,6 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
+import { touchSyncState } from "@/db/queries";
 import { goals, goalSteps } from "@/db/schema";
 import { getCurrentSession } from "@/lib/session";
 import { sanitizeText } from "@/lib/validation";
@@ -87,7 +88,8 @@ export async function PATCH(
     .set({ updatedAt: new Date() })
     .where(eq(goals.id, goalId));
 
-  return NextResponse.json({ step: updated[0] });
+  const sync = await touchSyncState(db, session.roomId, session.user);
+  return NextResponse.json({ step: updated[0], syncVersion: sync.version });
 }
 
 export async function DELETE(
@@ -130,5 +132,9 @@ export async function DELETE(
     .set({ updatedAt: new Date() })
     .where(eq(goals.id, goalId));
 
-  return NextResponse.json({ deletedStepId: parsedStepId });
+  const sync = await touchSyncState(db, session.roomId, session.user);
+  return NextResponse.json({
+    deletedStepId: parsedStepId,
+    syncVersion: sync.version,
+  });
 }
