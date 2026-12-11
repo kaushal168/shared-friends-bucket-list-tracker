@@ -108,7 +108,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Title is required" }, { status: 400 });
   }
 
-  const notes = sanitizeText(body.notes, 1000);
+  const notes = sanitizeText(body.notes, 1400);
   const category = isGoalCategory(body.category) ? body.category : "misc";
   const targetDate = kind === "timeline" ? sanitizeDate(body.targetDate) : null;
   const now = new Date();
@@ -139,7 +139,7 @@ export async function POST(request: Request) {
 
   const rawSteps = Array.isArray(body.steps) ? body.steps : [];
   const cleanSteps = rawSteps
-    .map((s) => sanitizeText(s, 140))
+    .map((s) => sanitizeText(s, 280))
     .filter((s) => s.length > 0)
     .slice(0, 15);
 

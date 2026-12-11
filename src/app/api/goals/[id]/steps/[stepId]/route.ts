@@ -58,7 +58,7 @@ export async function PATCH(
     patch.isDone = body.isDone;
   }
   if ("label" in body) {
-    const label = sanitizeText(body.label, 140);
+    const label = sanitizeText(body.label, 280);
     if (!label) {
       return NextResponse.json(
         { error: "Step label cannot be empty" },

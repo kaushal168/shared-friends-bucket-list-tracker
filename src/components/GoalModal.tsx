@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Plus, Repeat, Trash2, Users, X } from "lucide-react";
+import { stripHighlightMarkers } from "@/lib/highlights";
 import { canEditTargetDate } from "@/lib/deadline-rules";
 import {
   CATEGORY_META,
@@ -17,6 +18,8 @@ import {
   type UserNames,
 } from "@/lib/types";
 import { DatePicker } from "./DatePicker";
+import { HighlightedText } from "./HighlightedText";
+import { HighlightInput } from "./HighlightInput";
 
 interface GoalModalProps {
   open: boolean;
@@ -111,7 +114,7 @@ export function GoalModal({
 
   const addDraftStep = () => {
     const clean = stepDraft.trim();
-    if (!clean) return;
+    if (!stripHighlightMarkers(clean).trim()) return;
     setSteps((prev) => [...prev, clean]);
     setStepDraft("");
   };
@@ -220,12 +223,14 @@ export function GoalModal({
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   Notes / Vibe
                 </label>
-                <textarea
-                  rows={2}
+                <HighlightInput
                   value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
+                  onChange={setNotes}
+                  multiline
+                  maxPlainLength={1000}
+                  ariaLabel="Notes or vibe"
                   placeholder="Why it matters, fun ideas, or details..."
-                  className="w-full resize-none rounded-2xl border border-zinc-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-violet-500 focus:ring-4 focus:ring-violet-500/15 dark:border-white/10 dark:bg-white/5"
+                  inputClassName="rounded-2xl border border-zinc-200 bg-white px-4 py-2.5 text-sm focus:border-violet-500 focus:ring-4 focus:ring-violet-500/15 dark:border-white/10 dark:bg-white/5"
                 />
               </div>
 
@@ -408,23 +413,25 @@ export function GoalModal({
                   <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-500">
                     Mini-Steps (optional)
                   </label>
-                  <div className="flex gap-2">
-                    <input
-                      value={stepDraft}
-                      onChange={(e) => setStepDraft(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          addDraftStep();
-                        }
-                      }}
-                      placeholder="Add a milestone step..."
-                      className="flex-1 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs outline-none focus:border-violet-500 dark:border-white/10 dark:bg-white/5"
-                    />
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <HighlightInput
+                        value={stepDraft}
+                        onChange={setStepDraft}
+                        multiline={false}
+                        compactToolbar
+                        toolbarMode="onFocusOrContent"
+                        maxPlainLength={140}
+                        ariaLabel="Add a milestone step"
+                        placeholder="Add a milestone step..."
+                        onEnter={addDraftStep}
+                        inputClassName="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs focus:border-violet-500 dark:border-white/10 dark:bg-white/5"
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={addDraftStep}
-                      className="inline-flex items-center gap-1 rounded-xl bg-zinc-900 px-3 py-2 text-xs font-semibold text-white dark:bg-white dark:text-zinc-900"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-zinc-900 px-3 py-2 text-xs font-semibold text-white dark:bg-white dark:text-zinc-900"
                     >
                       <Plus className="h-3.5 w-3.5" /> Add
                     </button>
@@ -436,7 +443,7 @@ export function GoalModal({
                           key={`${s}-${idx}`}
                           className="flex items-center justify-between rounded-xl bg-zinc-100 px-3 py-1.5 text-xs dark:bg-white/5"
                         >
-                          <span>{s}</span>
+                          <HighlightedText text={s} />
                           <button
                             type="button"
                             onClick={() =>

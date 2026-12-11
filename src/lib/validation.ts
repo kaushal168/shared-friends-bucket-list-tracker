@@ -5,6 +5,7 @@ import type {
   GoalKind,
   GoalOwner,
   GoalStatus,
+  QuoteCategory,
 } from "./types";
 
 const KINDS = new Set<GoalKind>(["timeline", "bucket"]);
@@ -25,6 +26,13 @@ const HORIZONS = new Set<GoalHorizon>([
 const OWNERS = new Set<GoalOwner>(["both", "user1", "user2"]);
 const STATUSES = new Set<GoalStatus>(["dreaming", "in_progress", "done"]);
 const COMPLETION_MODES = new Set<CompletionMode>(["together", "each"]);
+const QUOTE_CATEGORIES = new Set<QuoteCategory>([
+  "ambition",
+  "writing",
+  "slowness",
+  "consistency",
+  "grounding",
+]);
 
 export function isGoalKind(v: unknown): v is GoalKind {
   return typeof v === "string" && KINDS.has(v as GoalKind);
@@ -48,6 +56,10 @@ export function isGoalStatus(v: unknown): v is GoalStatus {
 
 export function isCompletionMode(v: unknown): v is CompletionMode {
   return typeof v === "string" && COMPLETION_MODES.has(v as CompletionMode);
+}
+
+export function isQuoteCategory(v: unknown): v is QuoteCategory {
+  return typeof v === "string" && QUOTE_CATEGORIES.has(v as QuoteCategory);
 }
 
 export function sanitizeRecurMonths(v: unknown): number | null {

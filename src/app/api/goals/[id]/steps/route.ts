@@ -33,7 +33,7 @@ export async function POST(
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const label = sanitizeText(body.label, 140);
+  const label = sanitizeText(body.label, 280);
   if (!label) {
     return NextResponse.json({ error: "Step label is required" }, { status: 400 });
   }

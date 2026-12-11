@@ -159,7 +159,7 @@ export async function PATCH(
   }
 
   if ("notes" in body) {
-    patch.notes = sanitizeText(body.notes, 1000);
+    patch.notes = sanitizeText(body.notes, 1400);
   }
 
   if ("category" in body && isGoalCategory(body.category)) {
@@ -294,7 +294,7 @@ export async function PATCH(
   }
 
   if ("memoryNote" in body) {
-    const note = sanitizeText(body.memoryNote, 600);
+    const note = sanitizeText(body.memoryNote, 900);
     patch.memoryNote = note || null;
   }
 

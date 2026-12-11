@@ -93,3 +93,24 @@ export const appMeta = sqliteTable("app_meta", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
+
+export const quotes = sqliteTable("quotes", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  text: text("text").notNull(),
+  category: text("category", {
+    enum: ["ambition", "writing", "slowness", "consistency", "grounding"],
+  })
+    .notNull()
+    .default("grounding"),
+  author: text("author").notNull().default(""),
+  imageMimeType: text("image_mime_type"),
+  imageData: text("image_data"),
+  isFavorite: integer("is_favorite", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  createdBy: text("created_by", { enum: ["user1", "user2"] })
+    .notNull()
+    .default("user1"),
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+});

@@ -9,6 +9,7 @@ import {
 } from "@/lib/image-compress";
 import { MAX_PHOTOS_PER_GOAL } from "@/lib/photo-validation";
 import type { GoalDTO } from "@/lib/types";
+import { HighlightInput } from "./HighlightInput";
 
 export interface PendingPhotoUpload extends CompressedPhoto {
   localId: string;
@@ -183,13 +184,15 @@ export function MemoryStampModal({
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-500">
                   Memory Note
                 </label>
-                <textarea
-                  rows={3}
-                  autoFocus
+                <HighlightInput
                   value={note}
-                  onChange={(e) => setNote(e.target.value)}
+                  onChange={setNote}
+                  multiline
+                  autoFocus
+                  maxPlainLength={600}
+                  ariaLabel="Memory note"
                   placeholder="How did it feel? Where did you go? Any hilarious moments to remember?"
-                  className="w-full resize-none rounded-2xl border border-zinc-200 bg-white p-3.5 text-sm outline-none focus:border-amber-500 focus:ring-4 focus:ring-amber-500/15 dark:border-white/10 dark:bg-white/5"
+                  inputClassName="rounded-2xl border border-zinc-200 bg-white p-3.5 text-sm focus:border-amber-500 focus:ring-4 focus:ring-amber-500/15 dark:border-white/10 dark:bg-white/5"
                 />
               </div>
 

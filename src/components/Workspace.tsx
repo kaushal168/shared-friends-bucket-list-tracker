@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import confetti from "canvas-confetti";
 import { motion } from "framer-motion";
 import {
+  BookHeart,
   Clock,
   LogOut,
   Moon,
@@ -30,6 +31,8 @@ import {
   type GoalOwner,
   type GoalPhotoDTO,
   type GoalStatus,
+  type QuoteCategory,
+  type QuoteDTO,
   type UserNames,
 } from "@/lib/types";
 import { BucketListView } from "./BucketListView";
@@ -40,6 +43,8 @@ import {
   MemoryStampModal,
   type PendingPhotoUpload,
 } from "./MemoryStampModal";
+import { QuoteModal } from "./QuoteModal";
+import { QuotesFeedView } from "./QuotesFeedView";
 import { RoomSettingsModal } from "./RoomSettingsModal";
 import {
   resolveSeason,
@@ -54,10 +59,11 @@ interface WorkspaceProps {
   user: AppUser;
   userNames: UserNames;
   initialGoals: GoalDTO[];
+  initialQuotes?: QuoteDTO[];
   initialSyncVersion?: number;
 }
 
-type ActiveTab = "timeline" | "bucket" | "memories";
+type ActiveTab = "timeline" | "bucket" | "memories" | "quotes";
 type PalettePreset = "sunset" | "orbit" | "matcha";
 
 const PALETTE_OPTIONS: Array<{ id: PalettePreset; label: string; dot: string }> = [
@@ -99,10 +105,12 @@ export function Workspace({
   user,
   userNames: initialUserNames,
   initialGoals,
+  initialQuotes = [],
   initialSyncVersion = 0,
 }: WorkspaceProps) {
   const [userNames, setUserNames] = useState<UserNames>(initialUserNames);
   const [goals, setGoals] = useState<GoalDTO[]>(initialGoals);
+  const [quotesList, setQuotesList] = useState<QuoteDTO[]>(initialQuotes);
   const [tab, setTab] = useState<ActiveTab>("timeline");
   const [darkMode, setDarkMode] = useState(false);
   const [palette, setPalette] = useState<PalettePreset>("sunset");
@@ -113,6 +121,8 @@ export function Workspace({
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalDTO | null>(null);
   const [memoryGoal, setMemoryGoal] = useState<GoalDTO | null>(null);
+  const [quoteModalOpen, setQuoteModalOpen] = useState(false);
+  const [editingQuote, setEditingQuote] = useState<QuoteDTO | null>(null);
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [toast, setToast] = useState<{
@@ -325,6 +335,23 @@ export function Workspace({
       setUserNames(data.userNames);
     }
     applySyncVersion(data.syncVersion);
+    if (appMode === "single") {
+      try {
+        const qRes = await fetch("/api/quotes", { cache: "no-store" });
+        if (qRes.ok) {
+          const qData = (await qRes.json()) as {
+            quotes?: QuoteDTO[];
+            syncVersion?: number;
+          };
+          if (Array.isArray(qData.quotes)) {
+            setQuotesList(qData.quotes);
+          }
+          applySyncVersion(qData.syncVersion);
+        }
+      } catch {
+        // Ignore transient quote sync errors
+      }
+    }
     return true;
   };
 
@@ -1029,6 +1056,179 @@ export function Workspace({
     }
   };
 
+  const patchGoalTextField = async (
+    goalId: number,
+    patch: { notes: string } | { memoryNote: string }
+  ) => {
+    const prevGoals = goals;
+    setGoals((prev) =>
+      prev.map((g) => (g.id === goalId ? { ...g, ...patch } : g))
+    );
+    try {
+      await trackMutation(async () => {
+        const res = await fetch(`/api/goals/${goalId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = (await res.json().catch(() => ({}))) as {
+          goal?: GoalDTO;
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
+        if (data.goal) {
+          setGoals((prev) =>
+            prev.map((g) => (g.id === data.goal!.id ? data.goal! : g))
+          );
+        }
+      });
+    } catch {
+      setGoals(prevGoals);
+      showToast("Could not save highlight, rolled back.");
+    }
+  };
+
+  const handleUpdateNotes = (goalId: number, notes: string) =>
+    void patchGoalTextField(goalId, { notes });
+
+  const handleUpdateMemoryNote = (goalId: number, memoryNote: string) =>
+    void patchGoalTextField(goalId, { memoryNote });
+
+  const handleSaveQuote = async (payload: {
+    id?: number;
+    text: string;
+    category: QuoteCategory;
+    author: string;
+    imageMimeType?: string;
+    imageData?: string;
+    removeImage?: boolean;
+  }) => {
+    await trackMutation(async () => {
+      if (payload.id) {
+        const res = await fetch(`/api/quotes/${payload.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          quote?: QuoteDTO;
+          syncVersion?: number;
+        };
+        if (!res.ok || !data.quote) {
+          throw new Error(data.error || "Could not update quote.");
+        }
+        applySyncVersion(data.syncVersion);
+        setQuotesList((prev) =>
+          prev.map((q) => (q.id === data.quote!.id ? data.quote! : q))
+        );
+        showToast("Note updated.");
+      } else {
+        const res = await fetch("/api/quotes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          quote?: QuoteDTO;
+          syncVersion?: number;
+        };
+        if (!res.ok || !data.quote) {
+          throw new Error(data.error || "Could not add quote.");
+        }
+        applySyncVersion(data.syncVersion);
+        setQuotesList((prev) => [data.quote!, ...prev]);
+        showToast("Added to Quiet Feed ✨");
+      }
+    });
+  };
+
+  const handleDeleteQuote = async (quoteId: number) => {
+    const prevQuotes = quotesList;
+    setQuotesList((prev) => prev.filter((q) => q.id !== quoteId));
+    try {
+      await trackMutation(async () => {
+        const res = await fetch(`/api/quotes/${quoteId}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = (await res.json().catch(() => ({}))) as {
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
+        showToast("Removed note.");
+      });
+    } catch {
+      setQuotesList(prevQuotes);
+      showToast("Could not delete note.");
+    }
+  };
+
+  const handleToggleQuoteFavorite = async (quote: QuoteDTO) => {
+    const nextFav = !quote.isFavorite;
+    const prevQuotes = quotesList;
+    setQuotesList((prev) =>
+      prev.map((q) =>
+        q.id === quote.id ? { ...q, isFavorite: nextFav } : q
+      )
+    );
+    try {
+      await trackMutation(async () => {
+        const res = await fetch(`/api/quotes/${quote.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isFavorite: nextFav }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = (await res.json().catch(() => ({}))) as {
+          quote?: QuoteDTO;
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
+        if (data.quote) {
+          setQuotesList((prev) =>
+            prev.map((q) => (q.id === data.quote!.id ? data.quote! : q))
+          );
+        }
+      });
+    } catch {
+      setQuotesList(prevQuotes);
+      showToast("Could not update favorite.");
+    }
+  };
+
+  const handleUpdateQuoteHighlight = async (quoteId: number, nextText: string) => {
+    const prevQuotes = quotesList;
+    setQuotesList((prev) =>
+      prev.map((q) => (q.id === quoteId ? { ...q, text: nextText } : q))
+    );
+    try {
+      await trackMutation(async () => {
+        const res = await fetch(`/api/quotes/${quoteId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: nextText }),
+        });
+        if (!res.ok) throw new Error("Failed");
+        const data = (await res.json().catch(() => ({}))) as {
+          quote?: QuoteDTO;
+          syncVersion?: number;
+        };
+        applySyncVersion(data.syncVersion);
+        if (data.quote) {
+          setQuotesList((prev) =>
+            prev.map((q) => (q.id === data.quote!.id ? data.quote! : q))
+          );
+        }
+      });
+    } catch {
+      setQuotesList(prevQuotes);
+      showToast("Could not save highlight.");
+    }
+  };
+
   const stats = useMemo(() => {
     const active = goals.filter((g) => !g.isArchived);
     const activeTimeline = active.filter((g) => g.kind === "timeline");
@@ -1236,6 +1436,9 @@ export function Workspace({
               { id: "timeline", label: "Timeline Goals", icon: Clock },
               { id: "bucket", label: "Life Bucket List", icon: Sparkles },
               { id: "memories", label: "Wins & Memories", icon: Trophy },
+              ...(appMode === "single"
+                ? [{ id: "quotes", label: "Quiet Feed", icon: BookHeart } as const]
+                : []),
             ] as const
           ).map(({ id, label, icon: Icon }) => (
             <button
@@ -1276,6 +1479,7 @@ export function Workspace({
               onReorderSteps={handleReorderSteps}
               onStopRepeating={handleStopRepeating}
               onDeadlineAction={handleDeadlineAction}
+              onUpdateNotes={handleUpdateNotes}
             />
           )}
 
@@ -1290,6 +1494,7 @@ export function Workspace({
               }}
               onDelete={handleDeleteGoal}
               onStatusChange={handleStatusChange}
+              onUpdateNotes={handleUpdateNotes}
             />
           )}
 
@@ -1302,6 +1507,25 @@ export function Workspace({
               onOpenMemoryModal={(g) => setMemoryGoal(g)}
               onArchive={handleArchiveGoal}
               onDeletePhoto={handleDeletePhoto}
+              onUpdateMemoryNote={handleUpdateMemoryNote}
+            />
+          )}
+
+          {appMode === "single" && tab === "quotes" && (
+            <QuotesFeedView
+              currentUser={user}
+              quotes={quotesList}
+              onAddQuote={() => {
+                setEditingQuote(null);
+                setQuoteModalOpen(true);
+              }}
+              onEditQuote={(q) => {
+                setEditingQuote(q);
+                setQuoteModalOpen(true);
+              }}
+              onDeleteQuote={handleDeleteQuote}
+              onToggleFavorite={handleToggleQuoteFavorite}
+              onUpdateQuoteHighlight={handleUpdateQuoteHighlight}
             />
           )}
         </div>
@@ -1314,6 +1538,9 @@ export function Workspace({
             { id: "timeline", label: "Timeline", icon: Clock },
             { id: "bucket", label: "Bucket List", icon: Sparkles },
             { id: "memories", label: "Memories", icon: Trophy },
+            ...(appMode === "single"
+              ? [{ id: "quotes", label: "Quiet Feed", icon: BookHeart } as const]
+              : []),
           ] as const
         ).map(({ id, label, icon: Icon }) => (
           <button
@@ -1357,6 +1584,18 @@ export function Workspace({
         onSaveMemory={handleSaveMemory}
         onDeletePhoto={handleDeletePhoto}
       />
+
+      {appMode === "single" && (
+        <QuoteModal
+          open={quoteModalOpen}
+          editingQuote={editingQuote}
+          onClose={() => {
+            setQuoteModalOpen(false);
+            setEditingQuote(null);
+          }}
+          onSave={handleSaveQuote}
+        />
+      )}
 
       {appMode === "multi" && roomSlug && (
         <RoomSettingsModal

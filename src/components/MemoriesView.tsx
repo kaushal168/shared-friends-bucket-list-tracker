@@ -21,6 +21,7 @@ import {
   type GoalPhotoDTO,
   type UserNames,
 } from "@/lib/types";
+import { HighlightedText } from "./HighlightedText";
 
 interface MemoriesViewProps {
   userNames: UserNames;
@@ -30,6 +31,7 @@ interface MemoriesViewProps {
   onOpenMemoryModal: (goal: GoalDTO) => void;
   onArchive: (goalId: number, isArchived: boolean) => void;
   onDeletePhoto: (goalId: number, photoId: number) => Promise<void>;
+  onUpdateMemoryNote: (goalId: number, memoryNote: string) => void;
 }
 
 interface GalleryEntry {
@@ -45,6 +47,7 @@ export function MemoriesView({
   onOpenMemoryModal,
   onArchive,
   onDeletePhoto,
+  onUpdateMemoryNote,
 }: MemoriesViewProps) {
   const [subView, setSubView] = useState<"wall" | "gallery">("gallery");
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -280,8 +283,15 @@ export function MemoriesView({
                 </h3>
 
                 {goal.memoryNote ? (
-                  <p className="mt-2 rounded-2xl bg-amber-500/10 p-3 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200">
-                    &ldquo;{goal.memoryNote}&rdquo;
+                  <p className="mt-2 whitespace-pre-wrap rounded-2xl bg-amber-500/10 p-3 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200">
+                    &ldquo;
+                    <HighlightedText
+                      text={goal.memoryNote}
+                      onHighlightChange={(next) =>
+                        onUpdateMemoryNote(goal.id, next)
+                      }
+                    />
+                    &rdquo;
                   </p>
                 ) : (
                   <p className="mt-2 text-xs italic text-zinc-400">

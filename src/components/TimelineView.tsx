@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Archive,
@@ -28,6 +28,7 @@ import {
   isGoalOverdue,
   isSameDayTargetLocked,
 } from "@/lib/deadline-rules";
+import { stripHighlightMarkers } from "@/lib/highlights";
 import {
   CATEGORY_META,
   getCategoryMeta,
@@ -45,6 +46,8 @@ import {
   type GoalStatus,
   type UserNames,
 } from "@/lib/types";
+import { HighlightedText } from "./HighlightedText";
+import { HighlightInput } from "./HighlightInput";
 
 type TimelineSort = "deadline" | "progress" | "updated" | "alpha";
 
@@ -71,6 +74,7 @@ interface TimelineViewProps {
       | { penaltyAction: "assign_pick"; penaltyText: string }
       | { penaltyAction: "settle" }
   ) => void;
+  onUpdateNotes: (goalId: number, notes: string) => void;
 }
 
 function formatCountdown(targetDate: string | null): string | null {
@@ -110,6 +114,7 @@ export function TimelineView({
   onReorderSteps,
   onStopRepeating,
   onDeadlineAction,
+  onUpdateNotes,
 }: TimelineViewProps) {
   const [horizonFilter, setHorizonFilter] = useState<GoalHorizon | "all">(
     "all"
@@ -122,6 +127,54 @@ export function TimelineView({
   const [editingStepId, setEditingStepId] = useState<number | null>(null);
   const [editingStepDraft, setEditingStepDraft] = useState("");
   const [pickedGoalId, setPickedGoalId] = useState<number | null>(null);
+  const [focusedGoalId, setFocusedGoalId] = useState<number | null>(null);
+  const focusTimerRef = useRef<number | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
+
+  const revealGoalCard = (goalId: number) => {
+    if (!filtered.some((g) => g.id === goalId)) {
+      setHorizonFilter("all");
+      setCatFilter("all");
+      setOwnerFilter("all");
+    }
+    setPickedGoalId(null);
+    setFocusedGoalId(goalId);
+
+    if (scrollTimerRef.current !== null) {
+      window.clearTimeout(scrollTimerRef.current);
+    }
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+
+    scrollTimerRef.current = window.setTimeout(() => {
+      document
+        .getElementById(`timeline-goal-${goalId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+
+    focusTimerRef.current = window.setTimeout(() => {
+      setFocusedGoalId((curr) => (curr === goalId ? null : curr));
+    }, 2800);
+  };
+
+  const submitQuickStep = (goalId: number) => {
+    const val = (stepInputs[goalId] ?? "").trim();
+    if (!stripHighlightMarkers(val).trim()) return;
+    onAddStep(goalId, val);
+    setStepInputs((prev) => ({ ...prev, [goalId]: "" }));
+  };
 
   const filtered = useMemo(() => {
     const list = goals.filter((g) => {
@@ -303,15 +356,22 @@ export function TimelineView({
                       <Sparkles className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">
-                        Really just want to get into it? Try this:
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-violet-600 dark:text-violet-300">
+                          Really just want to get into it? Try this:
+                        </p>
+                        <span className="rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold text-zinc-600 dark:bg-white/10 dark:text-zinc-300">
+                          {pickedGoal.status === "in_progress"
+                            ? "Active"
+                            : "Planned"}
+                        </span>
+                      </div>
                       <p className="font-display text-base font-bold">
                         {pickedGoal.title}
                       </p>
                       {pickedGoal.notes && (
                         <p className="text-xs text-zinc-600 dark:text-zinc-300">
-                          {pickedGoal.notes}
+                          <HighlightedText text={pickedGoal.notes} />
                         </p>
                       )}
                     </div>
@@ -319,13 +379,8 @@ export function TimelineView({
                   <div className="flex gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        if (pickedGoal.status !== "in_progress") {
-                          onStatusChange(pickedGoal, "in_progress");
-                        }
-                        setPickedGoalId(null);
-                      }}
-                      className="rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white dark:bg-white dark:text-zinc-900"
+                      onClick={() => revealGoalCard(pickedGoal.id)}
+                      className="cursor-pointer rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:brightness-110 dark:bg-white dark:text-zinc-900"
                     >
                       Let&apos;s Go!
                     </button>
@@ -421,15 +476,18 @@ export function TimelineView({
             return (
               <motion.article
                 layout
+                id={`timeline-goal-${goal.id}`}
                 key={goal.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 whileHover={{ y: -3 }}
                 transition={{ type: "spring", stiffness: 320, damping: 24 }}
                 className={`group relative overflow-hidden rounded-3xl border bg-gradient-to-br ${cat.softBgClass} p-5 pt-6 shadow-sm transition-shadow duration-200 hover:shadow-xl ${
-                  goal.status === "done"
-                    ? "border-emerald-400/50 bg-emerald-500/5"
-                    : "border-zinc-200/80 bg-white/85 dark:border-white/10 dark:bg-[#191625]/85"
+                  focusedGoalId === goal.id
+                    ? "border-violet-500 ring-2 ring-violet-500/70 shadow-xl shadow-violet-500/20 dark:border-violet-400 dark:ring-violet-400/70"
+                    : goal.status === "done"
+                      ? "border-emerald-400/50 bg-emerald-500/5"
+                      : "border-zinc-200/80 bg-white/85 dark:border-white/10 dark:bg-[#191625]/85"
                 }`}
               >
                 {/* Category Glow Ribbon */}
@@ -582,8 +640,13 @@ export function TimelineView({
                       {goal.title}
                     </h3>
                     {goal.notes && (
-                      <p className="mt-1 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-                        {goal.notes}
+                      <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                        <HighlightedText
+                          text={goal.notes}
+                          onHighlightChange={(next) =>
+                            onUpdateNotes(goal.id, next)
+                          }
+                        />
                       </p>
                     )}
                   </div>
@@ -821,33 +884,48 @@ export function TimelineView({
                             onSubmit={(e) => {
                               e.preventDefault();
                               const clean = editingStepDraft.trim();
-                              if (clean && clean !== step.label) {
+                              if (
+                                stripHighlightMarkers(clean).trim() &&
+                                clean !== step.label
+                              ) {
                                 onEditStep(goal.id, step.id, clean);
                               }
                               setEditingStepId(null);
                               setEditingStepDraft("");
                             }}
-                            className="flex flex-1 items-center gap-1.5"
+                            className="flex flex-1 items-start gap-1.5"
                           >
-                            <input
-                              autoFocus
-                              value={editingStepDraft}
-                              onChange={(e) =>
-                                setEditingStepDraft(e.target.value)
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === "Escape") {
+                            <div className="min-w-0 flex-1">
+                              <HighlightInput
+                                autoFocus
+                                value={editingStepDraft}
+                                onChange={setEditingStepDraft}
+                                multiline={false}
+                                compactToolbar
+                                maxPlainLength={140}
+                                ariaLabel="Edit step label"
+                                onEnter={() => {
+                                  const clean = editingStepDraft.trim();
+                                  if (
+                                    stripHighlightMarkers(clean).trim() &&
+                                    clean !== step.label
+                                  ) {
+                                    onEditStep(goal.id, step.id, clean);
+                                  }
                                   setEditingStepId(null);
                                   setEditingStepDraft("");
-                                }
-                              }}
-                              aria-label="Edit step label"
-                              className="flex-1 rounded-lg border border-violet-400 bg-white px-2 py-0.5 text-xs outline-none dark:bg-white/10"
-                            />
+                                }}
+                                onEscape={() => {
+                                  setEditingStepId(null);
+                                  setEditingStepDraft("");
+                                }}
+                                inputClassName="rounded-lg border border-violet-400 bg-white px-2 py-1 text-xs dark:bg-white/10"
+                              />
+                            </div>
                             <button
                               type="submit"
                               aria-label="Save step"
-                              className="rounded-lg bg-emerald-500 p-1 text-white hover:bg-emerald-600"
+                              className="mt-0.5 rounded-lg bg-emerald-500 p-1 text-white hover:bg-emerald-600"
                             >
                               <Check className="h-3 w-3" />
                             </button>
@@ -858,33 +936,52 @@ export function TimelineView({
                                 setEditingStepDraft("");
                               }}
                               aria-label="Cancel step edit"
-                              className="rounded-lg p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                              className="mt-0.5 rounded-lg p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
                             >
                               <X className="h-3 w-3" />
                             </button>
                           </form>
                         ) : (
                           <>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onToggleStep(goal.id, step.id, !step.isDone)
-                              }
-                              className="flex flex-1 items-center gap-2 text-left"
-                            >
-                              {step.isDone ? (
-                                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                              ) : (
-                                <Circle className="h-4 w-4 shrink-0 text-zinc-400" />
-                              )}
-                              <span
-                                className={
-                                  step.isDone ? "line-through opacity-55" : ""
+                            <div className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onToggleStep(goal.id, step.id, !step.isDone)
                                 }
+                                aria-label={
+                                  step.isDone
+                                    ? "Mark step incomplete"
+                                    : "Mark step complete"
+                                }
+                                className="shrink-0 cursor-pointer rounded-full transition active:scale-90"
                               >
-                                {step.label}
-                              </span>
-                            </button>
+                                {step.isDone ? (
+                                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                                ) : (
+                                  <Circle className="h-4 w-4 text-zinc-400 hover:text-violet-500" />
+                                )}
+                              </button>
+                              <div
+                                onClick={() => {
+                                  const sel = window.getSelection();
+                                  if (sel && sel.toString().trim().length > 0) {
+                                    return;
+                                  }
+                                  onToggleStep(goal.id, step.id, !step.isDone);
+                                }}
+                                className={`min-w-0 flex-1 cursor-pointer ${
+                                  step.isDone ? "line-through opacity-55" : ""
+                                }`}
+                              >
+                                <HighlightedText
+                                  text={step.label}
+                                  onHighlightChange={(next) =>
+                                    onEditStep(goal.id, step.id, next)
+                                  }
+                                />
+                              </div>
+                            </div>
                             <div className="flex items-center gap-0.5">
                               {goal.steps.length > 1 && (
                                 <>
@@ -949,28 +1046,35 @@ export function TimelineView({
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      const val = (stepInputs[goal.id] ?? "").trim();
-                      if (!val) return;
-                      onAddStep(goal.id, val);
-                      setStepInputs((prev) => ({ ...prev, [goal.id]: "" }));
+                      submitQuickStep(goal.id);
                     }}
-                    className="flex items-center gap-1.5 pt-1"
+                    className="flex items-start gap-1.5 pt-1"
                   >
-                    <input
-                      value={stepInputs[goal.id] ?? ""}
-                      onChange={(e) =>
-                        setStepInputs((prev) => ({
-                          ...prev,
-                          [goal.id]: e.target.value,
-                        }))
-                      }
-                      placeholder="+ Quick step..."
-                      className="flex-1 rounded-xl border border-zinc-200/70 bg-white/70 px-2.5 py-1 text-xs outline-none focus:border-violet-500 dark:border-white/10 dark:bg-white/5"
-                    />
-                    {(stepInputs[goal.id] ?? "").trim().length > 0 && (
+                    <div className="min-w-0 flex-1">
+                      <HighlightInput
+                        value={stepInputs[goal.id] ?? ""}
+                        onChange={(next) =>
+                          setStepInputs((prev) => ({
+                            ...prev,
+                            [goal.id]: next,
+                          }))
+                        }
+                        multiline={false}
+                        compactToolbar
+                        toolbarMode="onFocusOrContent"
+                        maxPlainLength={140}
+                        ariaLabel="Add quick step"
+                        placeholder="+ Quick step..."
+                        onEnter={() => submitQuickStep(goal.id)}
+                        inputClassName="rounded-xl border border-zinc-200/70 bg-white/70 px-2.5 py-1 text-xs focus:border-violet-500 dark:border-white/10 dark:bg-white/5"
+                      />
+                    </div>
+                    {stripHighlightMarkers(stepInputs[goal.id] ?? "").trim()
+                      .length > 0 && (
                       <button
                         type="submit"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-violet-600 text-white"
+                        aria-label="Add quick step"
+                        className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white"
                       >
                         <Plus className="h-3.5 w-3.5" />
                       </button>

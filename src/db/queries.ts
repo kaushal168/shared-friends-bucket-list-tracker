@@ -1,12 +1,13 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AppDatabase } from "./index";
-import { appMeta, goalPhotos, goals, goalSteps } from "./schema";
+import { appMeta, goalPhotos, goals, goalSteps, quotes } from "./schema";
 import {
   normalizeGoalCategory,
   type AppUser,
   type GoalDTO,
   type GoalPhotoDTO,
   type GoalStepDTO,
+  type QuoteDTO,
 } from "@/lib/types";
 
 function scopeByRoom(roomId: number | null) {
@@ -271,4 +272,69 @@ export async function deleteRoomSyncState(
   roomId: number
 ): Promise<void> {
   await db.delete(appMeta).where(eq(appMeta.key, syncMetaKey(roomId)));
+}
+
+export async function listQuotes(db: AppDatabase): Promise<QuoteDTO[]> {
+  const rows = await db
+    .select({
+      id: quotes.id,
+      text: quotes.text,
+      category: quotes.category,
+      author: quotes.author,
+      imageMimeType: quotes.imageMimeType,
+      isFavorite: quotes.isFavorite,
+      createdBy: quotes.createdBy,
+      createdAt: quotes.createdAt,
+      updatedAt: quotes.updatedAt,
+    })
+    .from(quotes)
+    .orderBy(desc(quotes.createdAt), desc(quotes.id));
+
+  return rows.map((q) => ({
+    id: q.id,
+    text: q.text,
+    category: q.category,
+    author: q.author,
+    hasImage: Boolean(q.imageMimeType),
+    isFavorite: q.isFavorite,
+    createdBy: q.createdBy,
+    createdAt: q.createdAt.toISOString(),
+    updatedAt: q.updatedAt.toISOString(),
+  }));
+}
+
+export async function getQuoteDto(
+  db: AppDatabase,
+  quoteId: number
+): Promise<QuoteDTO | null> {
+  const rows = await db
+    .select({
+      id: quotes.id,
+      text: quotes.text,
+      category: quotes.category,
+      author: quotes.author,
+      imageMimeType: quotes.imageMimeType,
+      isFavorite: quotes.isFavorite,
+      createdBy: quotes.createdBy,
+      createdAt: quotes.createdAt,
+      updatedAt: quotes.updatedAt,
+    })
+    .from(quotes)
+    .where(eq(quotes.id, quoteId))
+    .limit(1);
+
+  const q = rows[0];
+  if (!q) return null;
+
+  return {
+    id: q.id,
+    text: q.text,
+    category: q.category,
+    author: q.author,
+    hasImage: Boolean(q.imageMimeType),
+    isFavorite: q.isFavorite,
+    createdBy: q.createdBy,
+    createdAt: q.createdAt.toISOString(),
+    updatedAt: q.updatedAt.toISOString(),
+  };
 }

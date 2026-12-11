@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUpDown,
@@ -26,6 +26,7 @@ import {
   type GoalStatus,
   type UserNames,
 } from "@/lib/types";
+import { HighlightedText } from "./HighlightedText";
 
 type BucketSort = "status" | "updated" | "category" | "alpha";
 
@@ -42,6 +43,7 @@ interface BucketListViewProps {
   onEdit: (goal: GoalDTO) => void;
   onDelete: (goalId: number) => void;
   onStatusChange: (goal: GoalDTO, status: GoalStatus) => void;
+  onUpdateNotes: (goalId: number, notes: string) => void;
 }
 
 export function BucketListView({
@@ -51,11 +53,52 @@ export function BucketListView({
   onEdit,
   onDelete,
   onStatusChange,
+  onUpdateNotes,
 }: BucketListViewProps) {
   const [catFilter, setCatFilter] = useState<GoalCategory | "all">("all");
   const [ownerFilter, setOwnerFilter] = useState<GoalOwner | "all">("all");
   const [sortBy, setSortBy] = useState<BucketSort>("status");
   const [pickedAdventure, setPickedAdventure] = useState<GoalDTO | null>(null);
+  const [focusedGoalId, setFocusedGoalId] = useState<number | null>(null);
+  const focusTimerRef = useRef<number | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+      if (scrollTimerRef.current !== null) {
+        window.clearTimeout(scrollTimerRef.current);
+      }
+    };
+  }, []);
+
+  const revealBucketCard = (goalId: number) => {
+    if (!bucketGoals.some((g) => g.id === goalId)) {
+      setCatFilter("all");
+      setOwnerFilter("all");
+    }
+    setPickedAdventure(null);
+    setFocusedGoalId(goalId);
+
+    if (scrollTimerRef.current !== null) {
+      window.clearTimeout(scrollTimerRef.current);
+    }
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+
+    scrollTimerRef.current = window.setTimeout(() => {
+      document
+        .getElementById(`bucket-goal-${goalId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+
+    focusTimerRef.current = window.setTimeout(() => {
+      setFocusedGoalId((curr) => (curr === goalId ? null : curr));
+    }, 2800);
+  };
 
   const bucketGoals = useMemo(() => {
     const list = goals.filter((g) => {
@@ -206,7 +249,7 @@ export function BucketListView({
                 </p>
                 {pickedAdventure.notes && (
                   <p className="text-xs text-zinc-600 dark:text-zinc-300">
-                    {pickedAdventure.notes}
+                    <HighlightedText text={pickedAdventure.notes} />
                   </p>
                 )}
               </div>
@@ -214,11 +257,8 @@ export function BucketListView({
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  onStatusChange(pickedAdventure, "in_progress");
-                  setPickedAdventure(null);
-                }}
-                className="rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white dark:bg-white dark:text-zinc-900"
+                onClick={() => revealBucketCard(pickedAdventure.id)}
+                className="cursor-pointer rounded-xl bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:brightness-110 dark:bg-white dark:text-zinc-900"
               >
                 Let&apos;s Do It!
               </button>
@@ -259,15 +299,18 @@ export function BucketListView({
             return (
               <motion.article
                 layout
+                id={`bucket-goal-${goal.id}`}
                 key={goal.id}
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 whileHover={{ y: -3 }}
                 transition={{ type: "spring", stiffness: 320, damping: 24 }}
                 className={`group relative flex flex-col justify-between overflow-hidden rounded-3xl border bg-gradient-to-br ${cat.softBgClass} p-5 pt-6 shadow-sm transition-shadow duration-200 hover:shadow-xl ${
-                  goal.status === "done"
-                    ? "border-emerald-400/50"
-                    : "border-zinc-200/80 bg-white/85 dark:border-white/10 dark:bg-[#191625]/85"
+                  focusedGoalId === goal.id
+                    ? "border-violet-500 ring-2 ring-violet-500/70 shadow-xl shadow-violet-500/20 dark:border-violet-400 dark:ring-violet-400/70"
+                    : goal.status === "done"
+                      ? "border-emerald-400/50"
+                      : "border-zinc-200/80 bg-white/85 dark:border-white/10 dark:bg-[#191625]/85"
                 }`}
               >
                 {/* Category Glow Ribbon */}
@@ -350,8 +393,13 @@ export function BucketListView({
                         {goal.title}
                       </h3>
                       {goal.notes && (
-                        <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-                          {goal.notes}
+                        <p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                          <HighlightedText
+                            text={goal.notes}
+                            onHighlightChange={(next) =>
+                              onUpdateNotes(goal.id, next)
+                            }
+                          />
                         </p>
                       )}
                     </div>

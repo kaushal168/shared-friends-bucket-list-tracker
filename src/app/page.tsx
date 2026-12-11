@@ -6,7 +6,9 @@ import {
   getMultiPageViews,
   getSyncState,
   listGoalsWithSteps,
+  listQuotes,
 } from "@/db/queries";
+import { ensureQuotesSeeded } from "@/db/quotes-seed";
 import { rooms } from "@/db/schema";
 import { ensureSeeded } from "@/db/seed";
 import { getAppMode } from "@/lib/app-mode";
@@ -102,8 +104,10 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   }
 
   await ensureSeeded(db);
-  const [initialGoals, syncState] = await Promise.all([
+  await ensureQuotesSeeded(db);
+  const [initialGoals, initialQuotes, syncState] = await Promise.all([
     listGoalsWithSteps(db, false, null),
+    listQuotes(db),
     getSyncState(db, null),
   ]);
   const userNames = getUserNames();
@@ -114,6 +118,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       user={session.user}
       userNames={userNames}
       initialGoals={initialGoals}
+      initialQuotes={initialQuotes}
       initialSyncVersion={syncState.version}
     />
   );

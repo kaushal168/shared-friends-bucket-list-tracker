@@ -12,6 +12,76 @@ export type GoalOwner = "both" | "user1" | "user2";
 export type GoalStatus = "dreaming" | "in_progress" | "done";
 export type CompletionMode = "together" | "each";
 export type PenaltyStatus = "none" | "pending" | "assigned";
+export type QuoteCategory =
+  | "ambition"
+  | "writing"
+  | "slowness"
+  | "consistency"
+  | "grounding";
+
+export interface QuoteDTO {
+  id: number;
+  text: string;
+  category: QuoteCategory;
+  author: string;
+  hasImage: boolean;
+  isFavorite: boolean;
+  createdBy: AppUser;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const QUOTE_CATEGORY_META: Record<
+  QuoteCategory,
+  {
+    label: string;
+    emoji: string;
+    badgeClass: string;
+    cardTintClass: string;
+    accentHex: string;
+  }
+> = {
+  ambition: {
+    label: "Gentle Ambition",
+    emoji: "✨",
+    badgeClass:
+      "bg-amber-500/15 text-amber-900 border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200 dark:border-amber-400/25",
+    cardTintClass: "from-amber-500/10 via-orange-500/5 to-rose-500/5",
+    accentHex: "#F59E0B",
+  },
+  writing: {
+    label: "Writing & Voice",
+    emoji: "✍️",
+    badgeClass:
+      "bg-rose-500/15 text-rose-800 border-rose-400/35 dark:bg-rose-400/15 dark:text-rose-200 dark:border-rose-400/25",
+    cardTintClass: "from-rose-500/10 via-pink-500/5 to-violet-500/5",
+    accentHex: "#F43F5E",
+  },
+  slowness: {
+    label: "Slowness & Reading",
+    emoji: "☕",
+    badgeClass:
+      "bg-orange-500/15 text-orange-900 border-orange-400/35 dark:bg-orange-400/15 dark:text-orange-200 dark:border-orange-400/25",
+    cardTintClass: "from-orange-500/10 via-amber-500/5 to-yellow-500/5",
+    accentHex: "#FB923C",
+  },
+  consistency: {
+    label: "Body & Consistency",
+    emoji: "🌱",
+    badgeClass:
+      "bg-emerald-500/15 text-emerald-800 border-emerald-400/35 dark:bg-emerald-400/15 dark:text-emerald-200 dark:border-emerald-400/25",
+    cardTintClass: "from-emerald-500/10 via-teal-500/5 to-cyan-500/5",
+    accentHex: "#10B981",
+  },
+  grounding: {
+    label: "Grounding & Peace",
+    emoji: "🌙",
+    badgeClass:
+      "bg-violet-500/15 text-violet-800 border-violet-400/35 dark:bg-violet-400/15 dark:text-violet-200 dark:border-violet-400/25",
+    cardTintClass: "from-violet-500/10 via-purple-500/5 to-fuchsia-500/5",
+    accentHex: "#8B5CF6",
+  },
+};
 
 export interface UserNames {
   user1: string;
