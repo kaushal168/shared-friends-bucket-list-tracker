@@ -85,6 +85,9 @@ export function RabbitHoleView({
   const [modeFilter, setModeFilter] = useState<FilterMode>("all");
   const [shuffledIds, setShuffledIds] = useState<number[] | null>(null);
   const [spotlightId, setSpotlightId] = useState<number | null>(null);
+  const [sessionSeenIds, setSessionSeenIds] = useState<Set<number>>(
+    () => new Set()
+  );
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [bucketBusyId, setBucketBusyId] = useState<number | null>(null);
 
@@ -95,17 +98,50 @@ export function RabbitHoleView({
     let saved = 0;
     let discuss = 0;
     for (const item of items) {
-      if (!item.isSeen) unread += 1;
+      if (!item.isSeen && !sessionSeenIds.has(item.id)) unread += 1;
       if (item.isFavorite) saved += 1;
       if (item.discussFlag) discuss += 1;
     }
     return { unread, saved, discuss };
-  }, [items]);
+  }, [items, sessionSeenIds]);
+
+  const surpriseItem = useMemo(() => {
+    if (items.length === 0) return null;
+    if (spotlightId !== null) {
+      const explicit = items.find((i) => i.id === spotlightId);
+      if (explicit) return explicit;
+    }
+
+    const unreadPool = items.filter(
+      (i) => !i.isSeen && !sessionSeenIds.has(i.id)
+    );
+    const pool = unreadPool.length > 0 ? unreadPool : items;
+    const now = new Date();
+    const seed =
+      now.getFullYear() * 10000 +
+      (now.getMonth() + 1) * 100 +
+      now.getDate();
+    return pool[seed % pool.length];
+  }, [items, spotlightId, sessionSeenIds]);
 
   const orderedItems = useMemo(() => {
     const filtered = items.filter((item) => {
+      if (
+        topicFilter === "all" &&
+        modeFilter === "all" &&
+        surpriseItem &&
+        item.id === surpriseItem.id &&
+        items.length > 1
+      ) {
+        return false;
+      }
       if (topicFilter !== "all" && item.topic !== topicFilter) return false;
-      if (modeFilter === "unread" && item.isSeen) return false;
+      if (
+        modeFilter === "unread" &&
+        (item.isSeen || sessionSeenIds.has(item.id))
+      ) {
+        return false;
+      }
       if (modeFilter === "saved" && !item.isFavorite) return false;
       if (modeFilter === "discuss" && !item.discussFlag) return false;
       return true;
@@ -119,24 +155,14 @@ export function RabbitHoleView({
       const rb = rank.get(b.id) ?? Number.MAX_SAFE_INTEGER;
       return ra - rb;
     });
-  }, [items, topicFilter, modeFilter, shuffledIds]);
-
-  const surpriseItem = useMemo(() => {
-    if (items.length === 0) return null;
-    if (spotlightId !== null) {
-      const explicit = items.find((i) => i.id === spotlightId);
-      if (explicit) return explicit;
-    }
-
-    const unreadPool = items.filter((i) => !i.isSeen);
-    const pool = unreadPool.length > 0 ? unreadPool : items;
-    const now = new Date();
-    const seed =
-      now.getFullYear() * 10000 +
-      (now.getMonth() + 1) * 100 +
-      now.getDate();
-    return pool[seed % pool.length];
-  }, [items, spotlightId]);
+  }, [
+    items,
+    topicFilter,
+    modeFilter,
+    shuffledIds,
+    surpriseItem,
+    sessionSeenIds,
+  ]);
 
   const handleShuffle = () => {
     const ids = items.map((i) => i.id);
@@ -150,20 +176,31 @@ export function RabbitHoleView({
   const handleNextRandom = () => {
     if (items.length === 0) return;
 
-    if (surpriseItem && !surpriseItem.isSeen) {
-      onMarkSeen(surpriseItem.id);
+    const nextSessionSeen = new Set(sessionSeenIds);
+    if (surpriseItem) {
+      nextSessionSeen.add(surpriseItem.id);
+      if (!surpriseItem.isSeen) {
+        onMarkSeen(surpriseItem.id);
+      }
     }
+    setSessionSeenIds(nextSessionSeen);
 
     const unreadOthers = items.filter(
-      (i) => !i.isSeen && i.id !== surpriseItem?.id
+      (i) =>
+        !i.isSeen && !nextSessionSeen.has(i.id) && i.id !== surpriseItem?.id
     );
-    const fallbackOthers = items.filter((i) => i.id !== surpriseItem?.id);
+    const fallbackOthers = items.filter(
+      (i) => i.id !== surpriseItem?.id && !nextSessionSeen.has(i.id)
+    );
+    const anyOther = items.filter((i) => i.id !== surpriseItem?.id);
     const pool =
       unreadOthers.length > 0
         ? unreadOthers
         : fallbackOthers.length > 0
           ? fallbackOthers
-          : items;
+          : anyOther.length > 0
+            ? anyOther
+            : items;
     const pick = pool[Math.floor(Math.random() * pool.length)];
     setSpotlightId(pick.id);
   };

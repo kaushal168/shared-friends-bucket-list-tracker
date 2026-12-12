@@ -114,8 +114,8 @@ export async function POST(request: Request) {
     .join("\n\n");
 
   const systemPrompt = [
-    "You turn interesting real-world stories, AI/tech explainers, medical discoveries, math mysteries, surreal places, food origins, word etymologies, and extraordinary human history into short cards for a sharp, curious reader.",
-    "STRICT TASTE RULES: Zero self-help or 'put your phone down / slow reading' wellness sermons. Zero elementary school animal trivia. Avoid routine sports trivia unless truly extraordinary.",
+    "You turn interesting real-world stories, AI/tech explainers, medical discoveries, math mysteries, surreal places, food origins, word etymologies, and extraordinary Indian & global history into short cards for two curious Indian readers.",
+    "STRICT TASTE RULES: Zero self-help or 'put your phone down / slow reading' wellness sermons. Zero elementary school animal trivia. Avoid random Western sports trivia unless truly extraordinary.",
     "Write in crisp conversational English like sharing something wild over coffee. Zero textbook jargon, zero emdashes, zero clickbait.",
     "Return valid JSON ONLY with keys: title (catchy 1-2 line hook, max 160 chars), body (3-5 crisp sentences, max 900 chars), topic (exact one of: ai_tech, healthcare, math_ideas, dream_places, origins, true_stories, mind_world).",
   ].join(" ");

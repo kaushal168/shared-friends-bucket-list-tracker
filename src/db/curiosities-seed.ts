@@ -1,4 +1,4 @@
-import { eq, inArray, and, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { AppDatabase } from "./index";
 import { appMeta, curiosities } from "./schema";
 import type { CuriosityTopic } from "@/lib/types";
@@ -18,6 +18,9 @@ const DEPRECATED_V1_TITLES = [
   "Leicester City's 5000-to-1 Miracle Started With a Pizza Promise",
   "The 1914 Christmas Truce: Enemy Soldiers Played Football in No-Man's-Land",
   "Eliud Kipchoge's Sub-Two-Hour Marathon Looked Like Quiet Clockwork",
+  "Didier Drogba Dropped to His Knees in a Locker Room and Helped Pause a Civil War",
+  "Sócrates: The Brazilian Football Captain Who Was Also a Practicing Doctor and Led a Democracy",
+  "Sócrates: The Brazilian Captain Who Practiced Medicine and Led a Club Democracy",
 ];
 
 export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
@@ -162,6 +165,18 @@ export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
     title: "Why 0.999 Repeating Forever Is Literally Equal to 1 (Not Almost 1)",
     body: "Our intuition treats 0.999... as a moving number chasing 1 without ever touching it, yet it is actually a finished static value with zero gap between them. One clean proof: 1/3 equals 0.333..., and multiplying both sides by 3 gives 1 = 0.999.... Even simpler, if two real numbers are truly different, there must exist a number halfway between them, and nothing fits between 0.999... and 1.",
   },
+  {
+    topic: "math_ideas",
+    title: "Srinivasa Ramanujan's Last Notebook Equations Now Describe Black Holes",
+    body: "In 1920, months before dying at age 32 in Kumbakonam, Srinivasa Ramanujan scribbled mysterious functions called 'mock theta functions' in a final letter without explaining where they came from. Mathematicians spent over eighty years figuring out how they fit together. Then string theorists discovered Ramanujan's formulas match the exact quantum mathematics needed to count the hidden states inside black holes.",
+    sourceUrl: "https://en.wikipedia.org/wiki/Mock_modular_form",
+  },
+  {
+    topic: "math_ideas",
+    title: "Kerala Mathematicians Discovered Infinite Calculus Series 250 Years Before Newton",
+    body: "In the 14th century, astronomer Madhava of Sangamagrama along Kerala's coast derived the exact infinite power series for pi, sine, and cosine, writing proofs down in rhythmic Sanskrit verse. European textbooks long credited Leibniz and Newton two and a half centuries later for those same expansions. Today historians recognize the Madhava-Gregory-Leibniz series started beside Kerala backwaters.",
+    sourceUrl: "https://en.wikipedia.org/wiki/Madhava_of_Sangamagrama",
+  },
 
   // 🗺️ Dream Places (9 with verified Wikipedia photos)
   {
@@ -236,6 +251,38 @@ export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
     imageUrl:
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/59/Moskenes_Reinebringen_lub_2025-07-21_img09_Aussicht.jpg/330px-Moskenes_Reinebringen_lub_2025-07-21_img09_Aussicht.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
   },
+  {
+    topic: "dream_places",
+    title: "Meghalaya's Living Root Bridges: Forest Crossings Grown Over Decades, Not Built",
+    body: "Deep in the misty hills around Nongriat in Meghalaya, villagers never nailed planks over violent monsoon rivers because wooden bridges rot fast in heavy rain. Instead, Khasi and Jaintia elders patiently guide aerial roots of rubber fig trees across hollowed betel nut trunks for 15 to 30 years. Unlike concrete, these bridges actually grow stronger as decades pass, holding whole groups safely for centuries.",
+    sourceUrl: "https://en.wikipedia.org/wiki/Living_root_bridges",
+    imageUrl:
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/Living_root_bridges%2C_Nongriat_village%2C_Meghalaya2.jpg/330px-Living_root_bridges%2C_Nongriat_village%2C_Meghalaya2.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  },
+  {
+    topic: "dream_places",
+    title: "Spiti Valley & Key Monastery: A 1,000-Year Himalayan Sanctuary Above the Clouds",
+    body: "Sitting at 4,166 meters in Himachal Pradesh's cold desert mountains, Key Monastery stacks whitewashed prayer rooms down a sharp rocky ridge above the winding Spiti river. Nearby mountain villages like Langza sit on ancient ocean fossils, and tiny Hikkim runs the world's highest post office where travelers still mail postcards home by foot. Clear winter nights turn the whole valley into an untouched stargazing dome.",
+    sourceUrl: "https://en.wikipedia.org/wiki/Key_Monastery",
+    imageUrl:
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/1000_Year_loop.jpg/330px-1000_Year_loop.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  },
+  {
+    topic: "dream_places",
+    title: "Hampi: Balancing Martian Boulders and Temple Pillars Tuned Like Musical Notes",
+    body: "Scattered across Karnataka's surreal granite hills sit the 14th-century stone ruins of the Vijayanagara Empire, once one of the richest cities on Earth. Inside Vittala Temple, craftsmen carved slender granite pillars so precisely that gently tapping different columns rings distinct classical Indian musical notes. Sunset over Tungabhadra river boulders feels completely suspended outside normal time.",
+    sourceUrl: "https://en.wikipedia.org/wiki/Hampi",
+    imageUrl:
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Wide_angle_of_Galigopuram_of_Virupaksha_Temple%2C_Hampi_%2804%29_%28cropped%29.jpg/330px-Wide_angle_of_Galigopuram_of_Virupaksha_Temple%2C_Hampi_%2804%29_%28cropped%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  },
+  {
+    topic: "dream_places",
+    title: "Valley of Flowers: A Hidden Himalayan Meadow Buried in Snow Half the Year",
+    body: "Tucked high in Uttarakhand at 3,600 meters, this narrow alpine valley sleeps under thick white snow for six months every year without a trace of green. Once monsoon snowmelt wakes the soil between July and September, hundreds of wild orchid, poppy, and rare Brahma Kamal species bloom across terraced cliffs overnight. You can only reach it on foot past cascading glacier waterfalls.",
+    sourceUrl: "https://en.wikipedia.org/wiki/Valley_of_Flowers_National_Park",
+    imageUrl:
+      "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/Valley_of_flowers_national_park%2C_Uttarakhand%2C_India_03_%28edit%29.jpg/330px-Valley_of_flowers_national_park%2C_Uttarakhand%2C_India_03_%28edit%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+  },
 
   // 🥐 Food & Word Origins (10 — etymology & culinary history)
   {
@@ -296,6 +343,18 @@ export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
     title: "Tonic Water Started as Bitter Malaria Medicine, and Still Glows Neon Under UV Light",
     body: "British officers stationed in 19th-century India hated swallowing bitter quinine powder extracted from tree bark to ward off malaria. So they mixed quinine into carbonated water, sugar, citrus, and gin, turning survival medicine into the gin and tonic. Even modern store-bought tonic water still contains real quinine, whose molecules absorb invisible UV light and re-emit a vivid electric blue glow in a dark room.",
   },
+  {
+    topic: "origins",
+    title: "How 'Shampoo', 'Bungalow', 'Pajamas', and 'Juggernaut' Came From Indian Languages",
+    body: "In 1814, Indian entrepreneur Sake Dean Mahomed opened 'Mahomed's Indian Vapour Baths' in Brighton, introducing Britons to 'champo' (from Hindi/Sanskrit chapati-style pressing and oil head massage), which entered English as shampoo. Around the same time, British officers borrowed 'bangla' (thatched Bengal-style single-story homes) into bungalow, 'pāyjāma' into pajamas, and Puri's massive Jagannath chariot processions into juggernaut.",
+    sourceUrl: "https://en.wikipedia.org/wiki/Sake_Dean_Mahomed",
+  },
+  {
+    topic: "origins",
+    title: "Masala Chai Only Became Everyday Indian Comfort Thanks to Railway Tea Stalls",
+    body: "For nearly a century, tea plantations in Assam and Darjeeling grew leaves almost purely for London export, while most Indian families rarely drank tea at home. When the Great Depression hurt overseas sales in the 1930s, the Indian Tea Association launched stalls at railway junctions to hook local commuters. Street chaiwalas rebelled against plain brewed tea by boiling cheap tea dust directly with milk, sugar, crushed ginger, and cardamom, inventing modern masala chai.",
+    sourceUrl: "https://en.wikipedia.org/wiki/Masala_chai",
+  },
 
   // ⚡ Wild True Stories (9 — extraordinary history, science & max 2 rare sports moments)
   {
@@ -318,15 +377,21 @@ export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
   },
   {
     topic: "true_stories",
-    title: "Didier Drogba Dropped to His Knees in a Locker Room and Helped Pause a Civil War",
-    body: "In October 2005, Ivory Coast was torn in two by civil war on the exact night their national football team qualified for its first-ever World Cup. Moments after the final whistle, striker Didier Drogba grabbed a live TV microphone, dropped to his knees with his teammates behind him, and begged both warring sides to lay down their weapons. The clip replayed endlessly across the country, helping spark a ceasefire within a week.",
-    sourceUrl: "https://en.wikipedia.org/wiki/Didier_Drogba",
+    title: "Satyendra Nath Bose's Rejected Paper Caught Einstein's Eye and Named Half the Universe",
+    body: "In 1924, while teaching physics in Dhaka, Satyendra Nath Bose made an intuitive leap while counting light particles and derived Planck's famous radiation formula cleanly without classical guesswork. Rejected by a British journal, he mailed his manuscript directly to Albert Einstein asking him to translate it into German if worthwhile. Einstein did just that, unlocking Bose-Einstein physics and naming an entire class of cosmic particles 'bosons'.",
+    sourceUrl: "https://en.wikipedia.org/wiki/Satyendra_Nath_Bose",
   },
   {
     topic: "true_stories",
-    title: "Sócrates: The Brazilian Captain Who Practiced Medicine and Led a Club Democracy",
-    body: "Long before retiring, Brazilian legend Sócrates earned a full medical degree while playing top-flight football. In 1982 at Corinthians, during Brazil's military dictatorship, he and his teammates turned their club into 'Corinthians Democracy': every person from kit man to star striker got one equal vote on rules, travel, and politics. They won back-to-back championships wearing 'Vote on the 15th' right on their jerseys.",
-    sourceUrl: "https://en.wikipedia.org/wiki/S%C3%B3crates_(footballer)",
+    title: "Jagadish Chandra Bose Transmitted Radio Waves in 1895 and Refused to Patent Them",
+    body: "Before Marconi made global radio headlines, physicist Jagadish Chandra Bose demonstrated wireless millimeter-wave signals inside Calcutta's Town Hall in 1895, ringing a bell and setting off gunpowder through solid walls. A pioneer of open science, he famously disliked commercial patents and left his detector designs free for the world to build on. He later invented the crescograph to prove plants react subtly to light, heat, and stress.",
+    sourceUrl: "https://en.wikipedia.org/wiki/Jagadish_Chandra_Bose",
+  },
+  {
+    topic: "true_stories",
+    title: "Anandi Gopal Joshi Earned Her Medical Degree in 1886 at Just 21 Years Old",
+    body: "After losing her newborn infant at age 14 with no woman doctor nearby in Maharashtra, young Anandibai Joshi resolved to study Western medicine herself despite fierce opposition. At 19 she sailed alone from Calcutta to Philadelphia, learned rigorous clinical anatomy in bitter Pennsylvania winters, and graduated from Women's Medical College in 1886. Queen Victoria personally sent a congratulatory note on her achievement.",
+    sourceUrl: "https://en.wikipedia.org/wiki/Anandi_Gopal_Joshi",
   },
   {
     topic: "true_stories",
@@ -404,6 +469,7 @@ export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
 
 const CURIOSITIES_SEED_FLAG = "curiosities_seeded_v1";
 const CURIOSITIES_DECK_V2_FLAG = "curiosities_deck_v2";
+const CURIOSITIES_DECK_V3_FLAG = "curiosities_deck_v3";
 
 async function getCuriositiesColumnNames(db: AppDatabase): Promise<Set<string>> {
   const result = await db.run(sql.raw("PRAGMA table_info(curiosities)"));
@@ -472,33 +538,36 @@ function toInsertRow(item: SeedCuriosity, ts: Date) {
 export async function ensureCuriositiesSeeded(db: AppDatabase): Promise<boolean> {
   await ensureCuriositiesTable(db);
 
-  const v2Existing = await db
+  const v3Existing = await db
     .select()
     .from(appMeta)
-    .where(eq(appMeta.key, CURIOSITIES_DECK_V2_FLAG))
+    .where(eq(appMeta.key, CURIOSITIES_DECK_V3_FLAG))
     .limit(1);
 
-  if (v2Existing[0]?.value === "true") {
+  if (v3Existing[0]?.value === "true") {
     return false;
   }
 
-  const insertedV2Flag = await db
+  const insertedV3Flag = await db
     .insert(appMeta)
-    .values({ key: CURIOSITIES_DECK_V2_FLAG, value: "true" })
+    .values({ key: CURIOSITIES_DECK_V3_FLAG, value: "true" })
     .onConflictDoNothing()
     .returning();
 
-  if (insertedV2Flag.length === 0) {
+  if (insertedV3Flag.length === 0) {
     return false;
   }
 
-  // Mark v1 flag as done too so both flags stay consistent on fresh DBs.
+  // Keep v1/v2 flags marked consistent on fresh or upgraded DBs.
   await db
     .insert(appMeta)
-    .values({ key: CURIOSITIES_SEED_FLAG, value: "true" })
+    .values([
+      { key: CURIOSITIES_SEED_FLAG, value: "true" },
+      { key: CURIOSITIES_DECK_V2_FLAG, value: "true" },
+    ])
     .onConflictDoNothing();
 
-  // Remove only unmodified deprecated v1 curated cards if upgrading an older DB.
+  // Remove only unmodified deprecated curated cards if upgrading an older DB.
   await db
     .delete(curiosities)
     .where(
@@ -511,12 +580,61 @@ export async function ensureCuriositiesSeeded(db: AppDatabase): Promise<boolean>
       )
     );
 
-  const existingRows = await db
-    .select({ id: curiosities.id, title: curiosities.title })
-    .from(curiosities);
+  // Deduplicate any exact-title duplicate rows created by concurrent cold-start seeds.
+  const allRows = await db
+    .select({
+      id: curiosities.id,
+      title: curiosities.title,
+      sourceType: curiosities.sourceType,
+      isFavorite: curiosities.isFavorite,
+      discussFlag: curiosities.discussFlag,
+      addedToBucket: curiosities.addedToBucket,
+      isSeen: curiosities.isSeen,
+    })
+    .from(curiosities)
+    .orderBy(asc(curiosities.id));
+
+  const bestRowByTitle = new Map<
+    string,
+    { id: number; score: number }
+  >();
+  const duplicateIds: number[] = [];
+
+  for (const row of allRows) {
+    const norm = row.title.trim().toLowerCase();
+    const score =
+      (row.isFavorite ? 8 : 0) +
+      (row.discussFlag ? 4 : 0) +
+      (row.addedToBucket ? 4 : 0) +
+      (row.isSeen ? 2 : 0) +
+      (row.sourceType !== "curated" ? 1 : 0);
+
+    const existing = bestRowByTitle.get(norm);
+    if (!existing) {
+      bestRowByTitle.set(norm, { id: row.id, score });
+    } else if (score > existing.score) {
+      duplicateIds.push(existing.id);
+      bestRowByTitle.set(norm, { id: row.id, score });
+    } else {
+      duplicateIds.push(row.id);
+    }
+  }
+
+  if (duplicateIds.length > 0) {
+    await db
+      .delete(curiosities)
+      .where(inArray(curiosities.id, duplicateIds));
+  }
+
+  // Enforce uniqueness for curated cards at DB level going forward.
+  await db.run(
+    sql.raw(
+      "CREATE UNIQUE INDEX IF NOT EXISTS curiosities_curated_title_uniq ON curiosities(lower(trim(title))) WHERE source_type = 'curated';"
+    )
+  );
 
   const byTitle = new Map(
-    existingRows.map((row) => [row.title.trim().toLowerCase(), row.id])
+    Array.from(bestRowByTitle.entries()).map(([k, v]) => [k, v.id])
   );
 
   const baseMs = Date.now();
@@ -540,7 +658,7 @@ export async function ensureCuriositiesSeeded(db: AppDatabase): Promise<boolean>
   }
 
   if (toInsert.length > 0) {
-    await db.insert(curiosities).values(toInsert);
+    await db.insert(curiosities).values(toInsert).onConflictDoNothing();
   }
 
   return toInsert.length > 0;
