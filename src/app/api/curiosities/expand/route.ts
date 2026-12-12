@@ -5,6 +5,7 @@ import {
   isCuriosityTopic,
   sanitizeText,
   sanitizeUrl,
+  stripEmdashes,
 } from "@/lib/validation";
 
 function isPrivateHost(hostname: string): boolean {
@@ -114,9 +115,9 @@ export async function POST(request: Request) {
     .join("\n\n");
 
   const systemPrompt = [
-    "You turn interesting real-world stories, AI/tech explainers, medical discoveries, math mysteries, surreal places, food origins, word etymologies, and extraordinary Indian & global history into short cards for two curious Indian readers.",
-    "STRICT TASTE RULES: Zero self-help or 'put your phone down / slow reading' wellness sermons. Zero elementary school animal trivia. Avoid random Western sports trivia unless truly extraordinary.",
-    "Write in crisp conversational English like sharing something wild over coffee. Zero textbook jargon, zero emdashes, zero clickbait.",
+    "You turn interesting real-world stories, AI/tech explainers, medical discoveries, math mysteries, surreal places, food origins, word etymologies, and extraordinary modern/cultural history into short cards.",
+    "STRICT TASTE RULES: Zero self-help or 'put your phone down / slow reading' wellness sermons. Zero elementary school animal trivia. Avoid old 1800s/1900s discovery textbooks or nationalist trivia, and avoid random Western sports trivia.",
+    "Write in crisp conversational English like sharing something wild over coffee. Zero textbook jargon, NEVER use emdashes or endashes, zero clickbait.",
     "Return valid JSON ONLY with keys: title (catchy 1-2 line hook, max 160 chars), body (3-5 crisp sentences, max 900 chars), topic (exact one of: ai_tech, healthcare, math_ideas, dream_places, origins, true_stories, mind_world).",
   ].join(" ");
 
@@ -168,8 +169,8 @@ export async function POST(request: Request) {
       topic?: unknown;
     };
 
-    const title = sanitizeText(parsed.title, 180);
-    const expandedBody = sanitizeText(parsed.body, 2000);
+    const title = stripEmdashes(sanitizeText(parsed.title, 180));
+    const expandedBody = stripEmdashes(sanitizeText(parsed.body, 2000));
     const topic = isCuriosityTopic(parsed.topic) ? parsed.topic : "mind_world";
 
     if (!title || !expandedBody) {

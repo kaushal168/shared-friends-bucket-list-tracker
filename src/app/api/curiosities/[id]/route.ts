@@ -11,6 +11,7 @@ import {
   isCuriosityTopic,
   sanitizeText,
   sanitizeUrl,
+  stripEmdashes,
 } from "@/lib/validation";
 
 export async function PATCH(
@@ -78,14 +79,19 @@ export async function PATCH(
     patch.discussFlag = body.discussFlag;
   }
   if ("isSeen" in body && typeof body.isSeen === "boolean") {
-    patch.isSeen = body.isSeen;
+    if (session.user === "user2") {
+      patch.isSeenUser2 = body.isSeen;
+    } else {
+      patch.isSeenUser1 = body.isSeen;
+      patch.isSeen = body.isSeen;
+    }
   }
   if ("addedToBucket" in body && typeof body.addedToBucket === "boolean") {
     patch.addedToBucket = body.addedToBucket;
   }
 
   if ("title" in body) {
-    const title = sanitizeText(body.title, 180);
+    const title = stripEmdashes(sanitizeText(body.title, 180));
     if (!title) {
       return NextResponse.json(
         { error: "Title cannot be empty." },
@@ -96,7 +102,7 @@ export async function PATCH(
   }
 
   if ("body" in body) {
-    const nextBody = sanitizeText(body.body, 2000);
+    const nextBody = stripEmdashes(sanitizeText(body.body, 2000));
     if (!stripHighlightMarkers(nextBody).trim()) {
       return NextResponse.json(
         { error: "Story text cannot be empty." },
@@ -121,7 +127,7 @@ export async function PATCH(
   }
 
   if ("personalNote" in body) {
-    patch.personalNote = sanitizeText(body.personalNote, 240);
+    patch.personalNote = stripEmdashes(sanitizeText(body.personalNote, 240));
   }
 
   if ("sourceUrl" in body) {
@@ -157,7 +163,7 @@ export async function PATCH(
     .where(eq(curiosities.id, curiosityId));
 
   const [updated, sync] = await Promise.all([
-    getCuriosityDto(db, curiosityId),
+    getCuriosityDto(db, curiosityId, session.user),
     touchSyncState(db, null, session.user),
   ]);
 

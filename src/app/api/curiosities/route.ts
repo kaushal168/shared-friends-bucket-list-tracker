@@ -15,6 +15,7 @@ import {
   isCuriosityTopic,
   sanitizeText,
   sanitizeUrl,
+  stripEmdashes,
 } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export async function GET() {
   await ensureCuriositiesSeeded(db);
 
   const [items, sync] = await Promise.all([
-    listCuriosities(db),
+    listCuriosities(db, session.user),
     getSyncState(db, null),
   ]);
 
@@ -79,7 +80,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const title = sanitizeText(body.title, 180);
+  const title = stripEmdashes(sanitizeText(body.title, 180));
   if (!title) {
     return NextResponse.json(
       { error: "A short hook title is required." },
@@ -87,7 +88,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const storyBody = sanitizeText(body.body, 2000);
+  const storyBody = stripEmdashes(sanitizeText(body.body, 2000));
   if (!stripHighlightMarkers(storyBody).trim()) {
     return NextResponse.json(
       { error: "Story text is required." },
@@ -96,7 +97,7 @@ export async function POST(request: Request) {
   }
 
   const topic = isCuriosityTopic(body.topic) ? body.topic : "mind_world";
-  const personalNote = sanitizeText(body.personalNote, 240);
+  const personalNote = stripEmdashes(sanitizeText(body.personalNote, 240));
   const sourceUrl = sanitizeUrl(body.sourceUrl);
   const imageUrl = sanitizeUrl(body.imageUrl);
 
@@ -134,6 +135,8 @@ export async function POST(request: Request) {
       isFavorite: false,
       discussFlag: false,
       isSeen: false,
+      isSeenUser1: false,
+      isSeenUser2: false,
       addedToBucket: false,
       createdBy: session.user,
       createdAt: now,

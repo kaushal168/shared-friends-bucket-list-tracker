@@ -287,13 +287,21 @@ interface CuriositySelectRow {
   isFavorite: boolean;
   discussFlag: boolean;
   isSeen: boolean;
+  isSeenUser1: boolean;
+  isSeenUser2: boolean;
   addedToBucket: boolean;
   createdBy: CuriosityDTO["createdBy"];
   createdAt: Date;
   updatedAt: Date;
 }
 
-function mapCuriosityRow(c: CuriositySelectRow): CuriosityDTO {
+function mapCuriosityRow(
+  c: CuriositySelectRow,
+  viewerUser: AppUser = "user1"
+): CuriosityDTO {
+  const viewerSeen =
+    viewerUser === "user2" ? c.isSeenUser2 : c.isSeenUser1 || c.isSeen;
+
   return {
     id: c.id,
     title: c.title,
@@ -306,7 +314,7 @@ function mapCuriosityRow(c: CuriositySelectRow): CuriosityDTO {
     hasImage: Boolean(c.imageMimeType),
     isFavorite: c.isFavorite,
     discussFlag: c.discussFlag,
-    isSeen: c.isSeen,
+    isSeen: viewerSeen,
     addedToBucket: c.addedToBucket,
     createdBy: c.createdBy,
     createdAt: c.createdAt.toISOString(),
@@ -327,6 +335,8 @@ const CURIOSITY_DTO_COLUMNS = {
   isFavorite: curiosities.isFavorite,
   discussFlag: curiosities.discussFlag,
   isSeen: curiosities.isSeen,
+  isSeenUser1: curiosities.isSeenUser1,
+  isSeenUser2: curiosities.isSeenUser2,
   addedToBucket: curiosities.addedToBucket,
   createdBy: curiosities.createdBy,
   createdAt: curiosities.createdAt,
@@ -334,19 +344,21 @@ const CURIOSITY_DTO_COLUMNS = {
 };
 
 export async function listCuriosities(
-  db: AppDatabase
+  db: AppDatabase,
+  viewerUser: AppUser = "user1"
 ): Promise<CuriosityDTO[]> {
   const rows = await db
     .select(CURIOSITY_DTO_COLUMNS)
     .from(curiosities)
     .orderBy(desc(curiosities.createdAt), desc(curiosities.id));
 
-  return rows.map(mapCuriosityRow);
+  return rows.map((row) => mapCuriosityRow(row, viewerUser));
 }
 
 export async function getCuriosityDto(
   db: AppDatabase,
-  curiosityId: number
+  curiosityId: number,
+  viewerUser: AppUser = "user1"
 ): Promise<CuriosityDTO | null> {
   const rows = await db
     .select(CURIOSITY_DTO_COLUMNS)
@@ -355,5 +367,5 @@ export async function getCuriosityDto(
     .limit(1);
 
   const c = rows[0];
-  return c ? mapCuriosityRow(c) : null;
+  return c ? mapCuriosityRow(c, viewerUser) : null;
 }

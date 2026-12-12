@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
 import { createDatabase } from "@/db";
 import {
   ensureCuriositiesSeeded,
@@ -6,7 +7,7 @@ import {
 } from "@/db/curiosities-seed";
 import { listCuriosities } from "@/db/queries";
 import { appMeta, curiosities } from "@/db/schema";
-import { sanitizeUrl } from "@/lib/validation";
+import { sanitizeUrl, stripEmdashes } from "@/lib/validation";
 
 async function setupCuriositiesMemoryDb() {
   const { client, db } = createDatabase(":memory:");
@@ -20,14 +21,16 @@ async function setupCuriositiesMemoryDb() {
 }
 
 describe("single-mode rabbit hole curiosities", () => {
-  it("contains 70+ unique curated cards across all 7 topics with photos on dream places", () => {
-    expect(STARTER_CURIOSITIES.length).toBeGreaterThanOrEqual(70);
+  it("contains 65+ unique curated cards across all 7 topics with photos on dream places and zero emdashes", () => {
+    expect(STARTER_CURIOSITIES.length).toBeGreaterThanOrEqual(65);
     const counts = new Map<string, number>();
     const seenTitles = new Set<string>();
     let placeImages = 0;
     for (const c of STARTER_CURIOSITIES) {
       const key = c.title.trim().toLowerCase();
       expect(seenTitles.has(key)).toBe(false);
+      expect(c.title).not.toMatch(/[—–]/);
+      expect(c.body).not.toMatch(/[—–]/);
       seenTitles.add(key);
       counts.set(c.topic, (counts.get(c.topic) ?? 0) + 1);
       if (c.topic === "dream_places" && c.imageUrl) {
@@ -95,35 +98,27 @@ describe("single-mode rabbit hole curiosities", () => {
     `);
     await db.insert(appMeta).values({ key: "curiosities_deck_v2", value: "true" });
 
-    const now = new Date();
-    await db.insert(curiosities).values([
-      {
-        title: "Your Phone's GPS Needs Einstein's Relativity So You Don't Miss Turns",
-        body: "Old GPS body",
-        topic: "ai_tech",
-        sourceType: "curated",
-        isFavorite: false,
-        createdAt: now,
-        updatedAt: now,
-      },
-      {
-        title: "Your Phone's GPS Needs Einstein's Relativity So You Don't Miss Turns",
-        body: "Starred GPS body",
-        topic: "ai_tech",
-        sourceType: "curated",
-        isFavorite: true,
-        createdAt: now,
-        updatedAt: now,
-      },
-      {
-        title: "Sócrates: The Brazilian Football Captain Who Was Also a Practicing Doctor and Led a Democracy",
-        body: "Old football",
-        topic: "true_stories",
-        sourceType: "curated",
-        createdAt: now,
-        updatedAt: now,
-      },
-    ]);
+    const now = Date.now();
+    await client.execute({
+      sql: `INSERT INTO curiosities (title, body, topic, source_type, is_favorite, is_seen, created_at, updated_at)
+            VALUES (?, ?, 'ai_tech', 'curated', 0, 0, ?, ?),
+                   (?, ?, 'ai_tech', 'curated', 1, 1, ?, ?),
+                   (?, ?, 'true_stories', 'curated', 0, 0, ?, ?)`,
+      args: [
+        "Your Phone's GPS Needs Einstein's Relativity So You Don't Miss Turns",
+        "Old GPS body",
+        now,
+        now,
+        "Your Phone's GPS Needs Einstein's Relativity So You Don't Miss Turns",
+        "Starred GPS body",
+        now,
+        now,
+        "Sócrates: The Brazilian Football Captain Who Was Also a Practicing Doctor and Led a Democracy",
+        "Old football",
+        now,
+        now,
+      ],
+    });
 
     await ensureCuriositiesSeeded(db);
 
@@ -137,5 +132,23 @@ describe("single-mode rabbit hole curiosities", () => {
       items.some((i) => i.title.includes("Sócrates"))
     ).toBe(false);
     expect(items).toHaveLength(STARTER_CURIOSITIES.length);
+  });
+
+  it("tracks seen state independently for user1 vs user2 and strips emdashes", async () => {
+    const { db } = await setupCuriositiesMemoryDb();
+    await ensureCuriositiesSeeded(db);
+
+    const user1Items = await listCuriosities(db, "user1");
+    const target = user1Items[0]!;
+    await db
+      .update(curiosities)
+      .set({ isSeenUser1: true })
+      .where(eq(curiosities.id, target.id));
+
+    const user1After = await listCuriosities(db, "user1");
+    const user2After = await listCuriosities(db, "user2");
+    expect(user1After.find((i) => i.id === target.id)?.isSeen).toBe(true);
+    expect(user2After.find((i) => i.id === target.id)?.isSeen).toBe(false);
+    expect(stripEmdashes("Hello — world – test")).toBe("Hello, world - test");
   });
 });

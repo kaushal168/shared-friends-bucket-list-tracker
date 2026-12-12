@@ -126,6 +126,12 @@ export const curiosities = sqliteTable("curiosities", {
     .notNull()
     .default(false),
   isSeen: integer("is_seen", { mode: "boolean" }).notNull().default(false),
+  isSeenUser1: integer("is_seen_user1", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  isSeenUser2: integer("is_seen_user2", { mode: "boolean" })
+    .notNull()
+    .default(false),
   addedToBucket: integer("added_to_bucket", { mode: "boolean" })
     .notNull()
     .default(false),

@@ -146,19 +146,28 @@ export function CoverScreen({
     <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[var(--bg-canvas)] px-6 py-16 text-zinc-900 dark:text-zinc-100">
       <SeasonalParticles preset="auto" />
       <CustomCursor variant="cover" />
-      {/* Ambient background blobs */}
+      {/* Ambient background glows (radial gradients prevent mobile GPU blur-box artifacts) */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div
-          className="absolute -left-24 -top-24 h-80 w-80 rounded-full blur-3xl transition-colors duration-500"
-          style={{ backgroundColor: "var(--blob-1)" }}
+          className="absolute -left-28 -top-28 h-[26rem] w-[26rem] rounded-full transition-opacity duration-500"
+          style={{
+            background:
+              "radial-gradient(circle, var(--blob-1) 0%, transparent 70%)",
+          }}
         />
         <div
-          className="absolute -bottom-24 -right-24 h-96 w-96 rounded-full blur-3xl transition-colors duration-500"
-          style={{ backgroundColor: "var(--blob-2)" }}
+          className="absolute -bottom-28 -right-28 h-[28rem] w-[28rem] rounded-full transition-opacity duration-500"
+          style={{
+            background:
+              "radial-gradient(circle, var(--blob-2) 0%, transparent 70%)",
+          }}
         />
         <div
-          className="absolute left-1/2 top-1/3 h-72 w-72 -translate-x-1/2 rounded-full blur-3xl transition-colors duration-500"
-          style={{ backgroundColor: "var(--blob-3)" }}
+          className="absolute left-1/2 top-1/3 h-[24rem] w-[24rem] -translate-x-1/2 rounded-full transition-opacity duration-500"
+          style={{
+            background:
+              "radial-gradient(circle, var(--blob-3) 0%, transparent 70%)",
+          }}
         />
       </div>
 

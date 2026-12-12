@@ -107,7 +107,7 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   await ensureCuriositiesSeeded(db);
   const [initialGoals, initialCuriosities, syncState] = await Promise.all([
     listGoalsWithSteps(db, false, null),
-    listCuriosities(db),
+    listCuriosities(db, session.user),
     getSyncState(db, null),
   ]);
   const userNames = getUserNames();

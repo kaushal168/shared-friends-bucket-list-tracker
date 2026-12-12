@@ -111,6 +111,12 @@ export function sanitizeText(v: unknown, maxLength: number): string {
   return v.trim().slice(0, maxLength);
 }
 
+export function stripEmdashes(text: string): string {
+  return text
+    .replace(/\s*—\s*/g, ", ")
+    .replace(/\s*–\s*/g, " - ");
+}
+
 export function sanitizeDate(v: unknown): string | null {
   if (typeof v !== "string") return null;
   const trimmed = v.trim();

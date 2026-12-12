@@ -4,8 +4,8 @@ export interface CompressedPhoto {
   previewUrl: string;
 }
 
-const MAX_DIMENSION = 1280;
-const TARGET_MAX_BYTES = 380 * 1024; // ~380 KB max per compressed memory photo
+const MAX_DIMENSION = 1200;
+const TARGET_MAX_BYTES = 220 * 1024; // ~220 KB max per compressed memory photo for fast loads
 
 function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {

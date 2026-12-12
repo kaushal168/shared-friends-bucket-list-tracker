@@ -11,6 +11,7 @@ import {
   isCuriosityTopic,
   sanitizeText,
   sanitizeUrl,
+  stripEmdashes,
 } from "@/lib/validation";
 
 function isAuthorizedCronRequest(request: Request, secret: string): boolean {
@@ -83,8 +84,8 @@ export async function POST(request: Request) {
 
   for (let i = 0; i < rawItems.length; i++) {
     const item = rawItems[i];
-    const title = sanitizeText(item.title, 180);
-    const storyBody = sanitizeText(item.body, 2000);
+    const title = stripEmdashes(sanitizeText(item.title, 180));
+    const storyBody = stripEmdashes(sanitizeText(item.body, 2000));
     if (!title || !stripHighlightMarkers(storyBody).trim()) {
       skippedCount += 1;
       continue;
@@ -104,7 +105,7 @@ export async function POST(request: Request) {
       title,
       body: storyBody,
       topic: isCuriosityTopic(item.topic) ? item.topic : "mind_world",
-      personalNote: sanitizeText(item.personalNote, 240),
+      personalNote: stripEmdashes(sanitizeText(item.personalNote, 240)),
       sourceUrl,
       sourceType: isCuriositySourceType(item.sourceType)
         ? item.sourceType
@@ -115,6 +116,8 @@ export async function POST(request: Request) {
       isFavorite: false,
       discussFlag: false,
       isSeen: false,
+      isSeenUser1: false,
+      isSeenUser2: false,
       addedToBucket: false,
       createdBy: "user1",
       createdAt: new Date(now.getTime() + i),

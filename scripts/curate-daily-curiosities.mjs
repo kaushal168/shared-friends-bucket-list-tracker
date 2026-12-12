@@ -215,11 +215,10 @@ async function curateWithGemini(candidates, apiKey) {
     "Pick ONLY the 2 genuinely coolest, most memorable, coffee-table-worthy stories from the candidates below (OR 1 candidate + 1 timeless Indian science/history, food-origin, word-etymology, math-paradox, or surreal-place card if one candidate set is weak).",
     "",
     "STRICT TASTE RULES:",
-    "- BANNED: self-help or wellness sermons ('put your phone down', 'slow reading', productivity tips), elementary school animal trivia (e.g. whale heartbeats), bleak war/politics drama, clickbait, or old random Western sports trivia.",
-    "- Keep Indian context in mind: Indian scientists, cultural/word origins, Himalayan/Indian dream places, and Indian inventions resonate strongly alongside global AI, healthcare, and math mysteries.",
-    "- LOVED: approachable AI & tech breakthroughs, weird healthcare/medical discoveries, Riemann-level math/science mysteries, surreal Dream Places, food origin stories, and surprising word etymologies.",
+    "- BANNED: self-help or wellness sermons ('put your phone down', 'slow reading', productivity tips), elementary school animal trivia (e.g. whale heartbeats), bleak war/politics drama, clickbait, old 1800s/1900s patriotic history trivia, or random Western sports trivia.",
+    "- LOVED: modern approachable AI & tech breakthroughs, weird healthcare/medical discoveries, Riemann-level math/science mysteries, surreal Dream Places (India or global), food origin stories, and surprising word etymologies.",
     "- If picking a candidate that already has an imageUrl, pass that exact imageUrl through unchanged (especially for dream_places). Never invent an imageUrl.",
-    "- Write in warm, plain conversational English. Never use emdashes (-).",
+    "- Write in warm, plain conversational English. NEVER use emdashes or endashes (use commas or periods instead).",
     "",
     "Allowed topic slugs (exact match): ai_tech, healthcare, math_ideas, dream_places, origins, true_stories, mind_world.",
     "",
@@ -261,8 +260,8 @@ async function curateWithGemini(candidates, apiKey) {
   );
   return items.map((item) => ({
     ...item,
-    title: String(item.title ?? "").replace(/—/g, "-"),
-    body: String(item.body ?? "").replace(/—/g, "-"),
+    title: String(item.title ?? "").replace(/\s*—\s*/g, ", ").replace(/\s*–\s*/g, " - "),
+    body: String(item.body ?? "").replace(/\s*—\s*/g, ", ").replace(/\s*–\s*/g, " - "),
     imageUrl: allowedImages.has(item.imageUrl) ? item.imageUrl : null,
     sourceType: "auto",
   }));

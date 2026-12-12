@@ -165,18 +165,6 @@ export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
     title: "Why 0.999 Repeating Forever Is Literally Equal to 1 (Not Almost 1)",
     body: "Our intuition treats 0.999... as a moving number chasing 1 without ever touching it, yet it is actually a finished static value with zero gap between them. One clean proof: 1/3 equals 0.333..., and multiplying both sides by 3 gives 1 = 0.999.... Even simpler, if two real numbers are truly different, there must exist a number halfway between them, and nothing fits between 0.999... and 1.",
   },
-  {
-    topic: "math_ideas",
-    title: "Srinivasa Ramanujan's Last Notebook Equations Now Describe Black Holes",
-    body: "In 1920, months before dying at age 32 in Kumbakonam, Srinivasa Ramanujan scribbled mysterious functions called 'mock theta functions' in a final letter without explaining where they came from. Mathematicians spent over eighty years figuring out how they fit together. Then string theorists discovered Ramanujan's formulas match the exact quantum mathematics needed to count the hidden states inside black holes.",
-    sourceUrl: "https://en.wikipedia.org/wiki/Mock_modular_form",
-  },
-  {
-    topic: "math_ideas",
-    title: "Kerala Mathematicians Discovered Infinite Calculus Series 250 Years Before Newton",
-    body: "In the 14th century, astronomer Madhava of Sangamagrama along Kerala's coast derived the exact infinite power series for pi, sine, and cosine, writing proofs down in rhythmic Sanskrit verse. European textbooks long credited Leibniz and Newton two and a half centuries later for those same expansions. Today historians recognize the Madhava-Gregory-Leibniz series started beside Kerala backwaters.",
-    sourceUrl: "https://en.wikipedia.org/wiki/Madhava_of_Sangamagrama",
-  },
 
   // 🗺️ Dream Places (9 with verified Wikipedia photos)
   {
@@ -284,7 +272,7 @@ export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/50/Valley_of_flowers_national_park%2C_Uttarakhand%2C_India_03_%28edit%29.jpg/330px-Valley_of_flowers_national_park%2C_Uttarakhand%2C_India_03_%28edit%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
   },
 
-  // 🥐 Food & Word Origins (10 — etymology & culinary history)
+  // 🥐 Food & Word Origins (etymology & culinary history)
   {
     topic: "origins",
     title: "The Word 'Salary' Exists Because Roman Soldiers Were Paid Around Salt",
@@ -356,7 +344,7 @@ export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
     sourceUrl: "https://en.wikipedia.org/wiki/Masala_chai",
   },
 
-  // ⚡ Wild True Stories (9 — extraordinary history, science & max 2 rare sports moments)
+  // ⚡ Wild True Stories (extraordinary history, science & human stories)
   {
     topic: "true_stories",
     title: "Vasili Arkhipov: The One Submarine Officer Who Single-Handedly Prevented Nuclear War",
@@ -374,24 +362,6 @@ export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
     title: "Nellie Bly Beat Jules Verne's '80 Days Around the World' With Only One Bag",
     body: "In 1889, 25-year-old investigative journalist Nellie Bly convinced her skeptical newspaper editor to let her try beating Jules Verne's fictional 'Around the World in 80 Days' in real life. Packing a single satchel, one sturdy dress, and a small flask of cold cream, she traveled by steamship, train, rickshaw, and burro while sending dispatches home via telegraph. She returned to New Jersey after 72 days, 6 hours, and 11 minutes.",
     sourceUrl: "https://en.wikipedia.org/wiki/Nellie_Bly",
-  },
-  {
-    topic: "true_stories",
-    title: "Satyendra Nath Bose's Rejected Paper Caught Einstein's Eye and Named Half the Universe",
-    body: "In 1924, while teaching physics in Dhaka, Satyendra Nath Bose made an intuitive leap while counting light particles and derived Planck's famous radiation formula cleanly without classical guesswork. Rejected by a British journal, he mailed his manuscript directly to Albert Einstein asking him to translate it into German if worthwhile. Einstein did just that, unlocking Bose-Einstein physics and naming an entire class of cosmic particles 'bosons'.",
-    sourceUrl: "https://en.wikipedia.org/wiki/Satyendra_Nath_Bose",
-  },
-  {
-    topic: "true_stories",
-    title: "Jagadish Chandra Bose Transmitted Radio Waves in 1895 and Refused to Patent Them",
-    body: "Before Marconi made global radio headlines, physicist Jagadish Chandra Bose demonstrated wireless millimeter-wave signals inside Calcutta's Town Hall in 1895, ringing a bell and setting off gunpowder through solid walls. A pioneer of open science, he famously disliked commercial patents and left his detector designs free for the world to build on. He later invented the crescograph to prove plants react subtly to light, heat, and stress.",
-    sourceUrl: "https://en.wikipedia.org/wiki/Jagadish_Chandra_Bose",
-  },
-  {
-    topic: "true_stories",
-    title: "Anandi Gopal Joshi Earned Her Medical Degree in 1886 at Just 21 Years Old",
-    body: "After losing her newborn infant at age 14 with no woman doctor nearby in Maharashtra, young Anandibai Joshi resolved to study Western medicine herself despite fierce opposition. At 19 she sailed alone from Calcutta to Philadelphia, learned rigorous clinical anatomy in bitter Pennsylvania winters, and graduated from Women's Medical College in 1886. Queen Victoria personally sent a congratulatory note on her achievement.",
-    sourceUrl: "https://en.wikipedia.org/wiki/Anandi_Gopal_Joshi",
   },
   {
     topic: "true_stories",
@@ -417,7 +387,7 @@ export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
     body: "When Edmund Hillary and Tenzing Norgay finally stood atop Mount Everest in May 1953, reporters back down immediately bombarded them to ask who stepped onto the summit first. Knowing it would divide their partnership and spark nationalist ego, both men shook hands on keeping it shared as 'we reached it together as a team.' Only years later in Tenzing's autobiography did he gently clarify the order while insisting neither could have made it alone.",
   },
 
-  // 🧠 Mind & World (9 — cognitive quirks, perception, culture, space & wonder; zero preachy wellness)
+  // 🧠 Mind & World (cognitive quirks, perception, culture, space & wonder; zero preachy wellness)
   {
     topic: "mind_world",
     title: "Why Summers Feel Endless as a Kid and Years Fly Past as an Adult",
@@ -470,6 +440,7 @@ export const STARTER_CURIOSITIES: readonly SeedCuriosity[] = [
 const CURIOSITIES_SEED_FLAG = "curiosities_seeded_v1";
 const CURIOSITIES_DECK_V2_FLAG = "curiosities_deck_v2";
 const CURIOSITIES_DECK_V3_FLAG = "curiosities_deck_v3";
+const CURIOSITIES_PER_USER_SEEN_FLAG = "curiosities_per_user_seen_v1";
 
 async function getCuriositiesColumnNames(db: AppDatabase): Promise<Set<string>> {
   const result = await db.run(sql.raw("PRAGMA table_info(curiosities)"));
@@ -500,6 +471,8 @@ async function ensureCuriositiesTable(db: AppDatabase): Promise<void> {
         is_favorite INTEGER NOT NULL DEFAULT 0,
         discuss_flag INTEGER NOT NULL DEFAULT 0,
         is_seen INTEGER NOT NULL DEFAULT 0,
+        is_seen_user1 INTEGER NOT NULL DEFAULT 0,
+        is_seen_user2 INTEGER NOT NULL DEFAULT 0,
         added_to_bucket INTEGER NOT NULL DEFAULT 0,
         created_by TEXT NOT NULL DEFAULT 'user1',
         created_at INTEGER NOT NULL,
@@ -509,9 +482,56 @@ async function ensureCuriositiesTable(db: AppDatabase): Promise<void> {
   );
 
   const cols = await getCuriositiesColumnNames(db);
-  if (cols.size > 0 && !cols.has("image_url")) {
-    await db.run(sql.raw("ALTER TABLE curiosities ADD COLUMN image_url TEXT;"));
+  if (cols.size > 0) {
+    if (!cols.has("image_url")) {
+      await db.run(sql.raw("ALTER TABLE curiosities ADD COLUMN image_url TEXT;"));
+    }
+    if (!cols.has("is_seen_user1")) {
+      await db.run(
+        sql.raw(
+          "ALTER TABLE curiosities ADD COLUMN is_seen_user1 INTEGER NOT NULL DEFAULT 0;"
+        )
+      );
+    }
+    if (!cols.has("is_seen_user2")) {
+      await db.run(
+        sql.raw(
+          "ALTER TABLE curiosities ADD COLUMN is_seen_user2 INTEGER NOT NULL DEFAULT 0;"
+        )
+      );
+    }
   }
+}
+
+async function ensurePerUserSeenAndCleanText(db: AppDatabase): Promise<void> {
+  const existing = await db
+    .select()
+    .from(appMeta)
+    .where(eq(appMeta.key, CURIOSITIES_PER_USER_SEEN_FLAG))
+    .limit(1);
+
+  if (existing[0]?.value === "true") return;
+
+  const inserted = await db
+    .insert(appMeta)
+    .values({ key: CURIOSITIES_PER_USER_SEEN_FLAG, value: "true" })
+    .onConflictDoNothing()
+    .returning();
+
+  if (inserted.length === 0) return;
+
+  // Preserve User 1's existing read history while keeping User 2 independent.
+  await db.run(
+    sql.raw(
+      "UPDATE curiosities SET is_seen_user1 = is_seen WHERE is_seen = 1 AND is_seen_user1 = 0;"
+    )
+  );
+  // Strip any emdashes/endashes already stored in DB rows without re-adding deleted cards.
+  await db.run(
+    sql.raw(
+      "UPDATE curiosities SET title = replace(replace(title, '—', ', '), '–', '-'), body = replace(replace(body, '—', ', '), '–', '-'), personal_note = replace(replace(personal_note, '—', ', '), '–', '-') WHERE title LIKE '%—%' OR title LIKE '%–%' OR body LIKE '%—%' OR body LIKE '%–%' OR personal_note LIKE '%—%' OR personal_note LIKE '%–%';"
+    )
+  );
 }
 
 function toInsertRow(item: SeedCuriosity, ts: Date) {
@@ -528,6 +548,8 @@ function toInsertRow(item: SeedCuriosity, ts: Date) {
     isFavorite: false,
     discussFlag: false,
     isSeen: false,
+    isSeenUser1: false,
+    isSeenUser2: false,
     addedToBucket: false,
     createdBy: "user1" as const,
     createdAt: ts,
@@ -545,6 +567,7 @@ export async function ensureCuriositiesSeeded(db: AppDatabase): Promise<boolean>
     .limit(1);
 
   if (v3Existing[0]?.value === "true") {
+    await ensurePerUserSeenAndCleanText(db);
     return false;
   }
 
@@ -555,6 +578,7 @@ export async function ensureCuriositiesSeeded(db: AppDatabase): Promise<boolean>
     .returning();
 
   if (insertedV3Flag.length === 0) {
+    await ensurePerUserSeenAndCleanText(db);
     return false;
   }
 
@@ -661,5 +685,6 @@ export async function ensureCuriositiesSeeded(db: AppDatabase): Promise<boolean>
     await db.insert(curiosities).values(toInsert).onConflictDoNothing();
   }
 
+  await ensurePerUserSeenAndCleanText(db);
   return toInsert.length > 0;
 }
