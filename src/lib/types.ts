@@ -12,27 +12,37 @@ export type GoalOwner = "both" | "user1" | "user2";
 export type GoalStatus = "dreaming" | "in_progress" | "done";
 export type CompletionMode = "together" | "each";
 export type PenaltyStatus = "none" | "pending" | "assigned";
-export type QuoteCategory =
-  | "ambition"
-  | "writing"
-  | "slowness"
-  | "consistency"
-  | "grounding";
+export type CuriosityTopic =
+  | "ai_tech"
+  | "healthcare"
+  | "math_ideas"
+  | "dream_places"
+  | "origins"
+  | "true_stories"
+  | "mind_world";
+export type CuriositySourceType = "curated" | "manual" | "auto";
 
-export interface QuoteDTO {
+export interface CuriosityDTO {
   id: number;
-  text: string;
-  category: QuoteCategory;
-  author: string;
+  title: string;
+  body: string;
+  topic: CuriosityTopic;
+  personalNote: string;
+  sourceUrl: string | null;
+  sourceType: CuriositySourceType;
+  imageUrl: string | null;
   hasImage: boolean;
   isFavorite: boolean;
+  discussFlag: boolean;
+  isSeen: boolean;
+  addedToBucket: boolean;
   createdBy: AppUser;
   createdAt: string;
   updatedAt: string;
 }
 
-export const QUOTE_CATEGORY_META: Record<
-  QuoteCategory,
+export const CURIOSITY_TOPIC_META: Record<
+  CuriosityTopic,
   {
     label: string;
     emoji: string;
@@ -41,45 +51,61 @@ export const QUOTE_CATEGORY_META: Record<
     accentHex: string;
   }
 > = {
-  ambition: {
-    label: "Gentle Ambition",
-    emoji: "✨",
+  ai_tech: {
+    label: "AI & Tech",
+    emoji: "🤖",
     badgeClass:
-      "bg-amber-500/15 text-amber-900 border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200 dark:border-amber-400/25",
-    cardTintClass: "from-amber-500/10 via-orange-500/5 to-rose-500/5",
-    accentHex: "#F59E0B",
+      "bg-sky-500/15 text-sky-900 border-sky-400/40 dark:bg-sky-400/15 dark:text-sky-200 dark:border-sky-400/25",
+    cardTintClass: "from-sky-500/10 via-cyan-500/5 to-indigo-500/5",
+    accentHex: "#0EA5E9",
   },
-  writing: {
-    label: "Writing & Voice",
-    emoji: "✍️",
+  healthcare: {
+    label: "Healthcare & Body",
+    emoji: "🩺",
     badgeClass:
-      "bg-rose-500/15 text-rose-800 border-rose-400/35 dark:bg-rose-400/15 dark:text-rose-200 dark:border-rose-400/25",
-    cardTintClass: "from-rose-500/10 via-pink-500/5 to-violet-500/5",
-    accentHex: "#F43F5E",
-  },
-  slowness: {
-    label: "Slowness & Reading",
-    emoji: "☕",
-    badgeClass:
-      "bg-orange-500/15 text-orange-900 border-orange-400/35 dark:bg-orange-400/15 dark:text-orange-200 dark:border-orange-400/25",
-    cardTintClass: "from-orange-500/10 via-amber-500/5 to-yellow-500/5",
-    accentHex: "#FB923C",
-  },
-  consistency: {
-    label: "Body & Consistency",
-    emoji: "🌱",
-    badgeClass:
-      "bg-emerald-500/15 text-emerald-800 border-emerald-400/35 dark:bg-emerald-400/15 dark:text-emerald-200 dark:border-emerald-400/25",
+      "bg-emerald-500/15 text-emerald-900 border-emerald-400/40 dark:bg-emerald-400/15 dark:text-emerald-200 dark:border-emerald-400/25",
     cardTintClass: "from-emerald-500/10 via-teal-500/5 to-cyan-500/5",
     accentHex: "#10B981",
   },
-  grounding: {
-    label: "Grounding & Peace",
-    emoji: "🌙",
+  math_ideas: {
+    label: "Math & Deep Ideas",
+    emoji: "∞",
     badgeClass:
-      "bg-violet-500/15 text-violet-800 border-violet-400/35 dark:bg-violet-400/15 dark:text-violet-200 dark:border-violet-400/25",
+      "bg-violet-500/15 text-violet-900 border-violet-400/40 dark:bg-violet-400/15 dark:text-violet-200 dark:border-violet-400/25",
     cardTintClass: "from-violet-500/10 via-purple-500/5 to-fuchsia-500/5",
     accentHex: "#8B5CF6",
+  },
+  dream_places: {
+    label: "Dream Places",
+    emoji: "🗺️",
+    badgeClass:
+      "bg-orange-500/15 text-orange-900 border-orange-400/40 dark:bg-orange-400/15 dark:text-orange-200 dark:border-orange-400/25",
+    cardTintClass: "from-orange-500/10 via-amber-500/5 to-rose-500/5",
+    accentHex: "#FB923C",
+  },
+  origins: {
+    label: "Food & Word Origins",
+    emoji: "🥐",
+    badgeClass:
+      "bg-yellow-500/15 text-yellow-950 border-yellow-500/40 dark:bg-yellow-400/15 dark:text-yellow-200 dark:border-yellow-400/25",
+    cardTintClass: "from-yellow-500/10 via-amber-500/5 to-orange-500/5",
+    accentHex: "#EAB308",
+  },
+  true_stories: {
+    label: "Wild True Stories",
+    emoji: "⚡",
+    badgeClass:
+      "bg-rose-500/15 text-rose-900 border-rose-400/40 dark:bg-rose-400/15 dark:text-rose-200 dark:border-rose-400/25",
+    cardTintClass: "from-rose-500/10 via-pink-500/5 to-amber-500/5",
+    accentHex: "#F43F5E",
+  },
+  mind_world: {
+    label: "Mind & World",
+    emoji: "🧠",
+    badgeClass:
+      "bg-amber-500/15 text-amber-900 border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200 dark:border-amber-400/25",
+    cardTintClass: "from-amber-500/10 via-orange-500/5 to-yellow-500/5",
+    accentHex: "#F59E0B",
   },
 };
 

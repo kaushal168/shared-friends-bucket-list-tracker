@@ -5,10 +5,10 @@ import { getDb } from "@/db";
 import {
   getMultiPageViews,
   getSyncState,
+  listCuriosities,
   listGoalsWithSteps,
-  listQuotes,
 } from "@/db/queries";
-import { ensureQuotesSeeded } from "@/db/quotes-seed";
+import { ensureCuriositiesSeeded } from "@/db/curiosities-seed";
 import { rooms } from "@/db/schema";
 import { ensureSeeded } from "@/db/seed";
 import { getAppMode } from "@/lib/app-mode";
@@ -104,13 +104,14 @@ export default async function HomePage({ searchParams }: HomePageProps) {
   }
 
   await ensureSeeded(db);
-  await ensureQuotesSeeded(db);
-  const [initialGoals, initialQuotes, syncState] = await Promise.all([
+  await ensureCuriositiesSeeded(db);
+  const [initialGoals, initialCuriosities, syncState] = await Promise.all([
     listGoalsWithSteps(db, false, null),
-    listQuotes(db),
+    listCuriosities(db),
     getSyncState(db, null),
   ]);
   const userNames = getUserNames();
+  const aiExpandAvailable = Boolean(process.env.GEMINI_API_KEY?.trim());
 
   return (
     <Workspace
@@ -118,7 +119,8 @@ export default async function HomePage({ searchParams }: HomePageProps) {
       user={session.user}
       userNames={userNames}
       initialGoals={initialGoals}
-      initialQuotes={initialQuotes}
+      initialCuriosities={initialCuriosities}
+      aiExpandAvailable={aiExpandAvailable}
       initialSyncVersion={syncState.version}
     />
   );

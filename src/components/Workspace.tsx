@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import confetti from "canvas-confetti";
 import { motion } from "framer-motion";
 import {
-  BookHeart,
+  Compass,
   Clock,
   LogOut,
   Moon,
@@ -20,19 +20,20 @@ import {
 } from "lucide-react";
 import type { AppMode } from "@/lib/app-mode";
 import { toLocalDateStr } from "@/lib/deadline-rules";
+import { stripHighlightMarkers } from "@/lib/highlights";
 import {
   getOtherUser,
   getOwnerLabel,
   type AppUser,
   type CompletionMode,
+  type CuriosityDTO,
+  type CuriosityTopic,
   type GoalCategory,
   type GoalDTO,
   type GoalKind,
   type GoalOwner,
   type GoalPhotoDTO,
   type GoalStatus,
-  type QuoteCategory,
-  type QuoteDTO,
   type UserNames,
 } from "@/lib/types";
 import { BucketListView } from "./BucketListView";
@@ -43,8 +44,8 @@ import {
   MemoryStampModal,
   type PendingPhotoUpload,
 } from "./MemoryStampModal";
-import { QuoteModal } from "./QuoteModal";
-import { QuotesFeedView } from "./QuotesFeedView";
+import { RabbitHoleModal } from "./RabbitHoleModal";
+import { RabbitHoleView } from "./RabbitHoleView";
 import { RoomSettingsModal } from "./RoomSettingsModal";
 import {
   resolveSeason,
@@ -59,11 +60,12 @@ interface WorkspaceProps {
   user: AppUser;
   userNames: UserNames;
   initialGoals: GoalDTO[];
-  initialQuotes?: QuoteDTO[];
+  initialCuriosities?: CuriosityDTO[];
+  aiExpandAvailable?: boolean;
   initialSyncVersion?: number;
 }
 
-type ActiveTab = "timeline" | "bucket" | "memories" | "quotes";
+type ActiveTab = "timeline" | "bucket" | "memories" | "rabbithole";
 type PalettePreset = "sunset" | "orbit" | "matcha";
 
 const PALETTE_OPTIONS: Array<{ id: PalettePreset; label: string; dot: string }> = [
@@ -105,12 +107,16 @@ export function Workspace({
   user,
   userNames: initialUserNames,
   initialGoals,
-  initialQuotes = [],
+  initialCuriosities = [],
+  aiExpandAvailable = false,
   initialSyncVersion = 0,
 }: WorkspaceProps) {
   const [userNames, setUserNames] = useState<UserNames>(initialUserNames);
   const [goals, setGoals] = useState<GoalDTO[]>(initialGoals);
-  const [quotesList, setQuotesList] = useState<QuoteDTO[]>(initialQuotes);
+  const [curiositiesList, setCuriositiesList] =
+    useState<CuriosityDTO[]>(initialCuriosities);
+  const [aiExpandAvailableState, setAiExpandAvailableState] =
+    useState(aiExpandAvailable);
   const [tab, setTab] = useState<ActiveTab>("timeline");
   const [darkMode, setDarkMode] = useState(false);
   const [palette, setPalette] = useState<PalettePreset>("sunset");
@@ -121,8 +127,10 @@ export function Workspace({
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalDTO | null>(null);
   const [memoryGoal, setMemoryGoal] = useState<GoalDTO | null>(null);
-  const [quoteModalOpen, setQuoteModalOpen] = useState(false);
-  const [editingQuote, setEditingQuote] = useState<QuoteDTO | null>(null);
+  const [rabbitModalOpen, setRabbitModalOpen] = useState(false);
+  const [editingCuriosity, setEditingCuriosity] = useState<CuriosityDTO | null>(
+    null
+  );
   const [roomSettingsOpen, setRoomSettingsOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [toast, setToast] = useState<{
@@ -337,19 +345,23 @@ export function Workspace({
     applySyncVersion(data.syncVersion);
     if (appMode === "single") {
       try {
-        const qRes = await fetch("/api/quotes", { cache: "no-store" });
-        if (qRes.ok) {
-          const qData = (await qRes.json()) as {
-            quotes?: QuoteDTO[];
+        const cRes = await fetch("/api/curiosities", { cache: "no-store" });
+        if (cRes.ok) {
+          const cData = (await cRes.json()) as {
+            curiosities?: CuriosityDTO[];
             syncVersion?: number;
+            aiExpandAvailable?: boolean;
           };
-          if (Array.isArray(qData.quotes)) {
-            setQuotesList(qData.quotes);
+          if (Array.isArray(cData.curiosities)) {
+            setCuriositiesList(cData.curiosities);
           }
-          applySyncVersion(qData.syncVersion);
+          if (typeof cData.aiExpandAvailable === "boolean") {
+            setAiExpandAvailableState(cData.aiExpandAvailable);
+          }
+          applySyncVersion(cData.syncVersion);
         }
       } catch {
-        // Ignore transient quote sync errors
+        // Ignore transient curiosity sync errors
       }
     }
     return true;
@@ -1095,62 +1107,65 @@ export function Workspace({
   const handleUpdateMemoryNote = (goalId: number, memoryNote: string) =>
     void patchGoalTextField(goalId, { memoryNote });
 
-  const handleSaveQuote = async (payload: {
+  const handleSaveCuriosity = async (payload: {
     id?: number;
-    text: string;
-    category: QuoteCategory;
-    author: string;
+    title: string;
+    body: string;
+    topic: CuriosityTopic;
+    personalNote: string;
+    sourceUrl: string;
+    imageUrl?: string;
     imageMimeType?: string;
     imageData?: string;
     removeImage?: boolean;
   }) => {
     await trackMutation(async () => {
       if (payload.id) {
-        const res = await fetch(`/api/quotes/${payload.id}`, {
+        const res = await fetch(`/api/curiosities/${payload.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
         const data = (await res.json().catch(() => ({}))) as {
           error?: string;
-          quote?: QuoteDTO;
+          curiosity?: CuriosityDTO;
           syncVersion?: number;
         };
-        if (!res.ok || !data.quote) {
-          throw new Error(data.error || "Could not update quote.");
+        if (!res.ok || !data.curiosity) {
+          throw new Error(data.error || "Could not update card.");
         }
         applySyncVersion(data.syncVersion);
-        setQuotesList((prev) =>
-          prev.map((q) => (q.id === data.quote!.id ? data.quote! : q))
+        setCuriositiesList((prev) =>
+          prev.map((c) => (c.id === data.curiosity!.id ? data.curiosity! : c))
         );
-        showToast("Note updated.");
+        showToast("Card updated.");
       } else {
-        const res = await fetch("/api/quotes", {
+        const res = await fetch("/api/curiosities", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
         const data = (await res.json().catch(() => ({}))) as {
           error?: string;
-          quote?: QuoteDTO;
+          curiosity?: CuriosityDTO;
           syncVersion?: number;
         };
-        if (!res.ok || !data.quote) {
-          throw new Error(data.error || "Could not add quote.");
+        if (!res.ok || !data.curiosity) {
+          throw new Error(data.error || "Could not add card.");
         }
         applySyncVersion(data.syncVersion);
-        setQuotesList((prev) => [data.quote!, ...prev]);
-        showToast("Added to Quiet Feed ✨");
+        setCuriositiesList((prev) => [data.curiosity!, ...prev]);
+        showToast("Dropped into Rabbit Hole ✨");
       }
     });
   };
 
-  const handleDeleteQuote = async (quoteId: number) => {
-    const prevQuotes = quotesList;
-    setQuotesList((prev) => prev.filter((q) => q.id !== quoteId));
+  const handleDeleteCuriosity = async (curiosityId: number) => {
+    const prevItems = curiositiesList;
+    setCuriositiesList((prev) => prev.filter((c) => c.id !== curiosityId));
     try {
       await trackMutation(async () => {
-        const res = await fetch(`/api/quotes/${quoteId}`, {
+        const res = await fetch(`/api/curiosities/${curiosityId}`, {
           method: "DELETE",
         });
         if (!res.ok) throw new Error("Failed");
@@ -1158,74 +1173,115 @@ export function Workspace({
           syncVersion?: number;
         };
         applySyncVersion(data.syncVersion);
-        showToast("Removed note.");
+        showToast("Removed card.");
       });
     } catch {
-      setQuotesList(prevQuotes);
-      showToast("Could not delete note.");
+      setCuriositiesList(prevItems);
+      showToast("Could not delete card.");
     }
   };
 
-  const handleToggleQuoteFavorite = async (quote: QuoteDTO) => {
-    const nextFav = !quote.isFavorite;
-    const prevQuotes = quotesList;
-    setQuotesList((prev) =>
-      prev.map((q) =>
-        q.id === quote.id ? { ...q, isFavorite: nextFav } : q
-      )
+  const patchCuriosityField = async (
+    curiosityId: number,
+    optimisticPatch: Partial<CuriosityDTO>,
+    serverPatch: Record<string, unknown>,
+    errorMessage: string
+  ) => {
+    const prevItems = curiositiesList;
+    setCuriositiesList((prev) =>
+      prev.map((c) => (c.id === curiosityId ? { ...c, ...optimisticPatch } : c))
     );
     try {
       await trackMutation(async () => {
-        const res = await fetch(`/api/quotes/${quote.id}`, {
+        const res = await fetch(`/api/curiosities/${curiosityId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ isFavorite: nextFav }),
+          body: JSON.stringify(serverPatch),
         });
         if (!res.ok) throw new Error("Failed");
         const data = (await res.json().catch(() => ({}))) as {
-          quote?: QuoteDTO;
+          curiosity?: CuriosityDTO;
           syncVersion?: number;
         };
         applySyncVersion(data.syncVersion);
-        if (data.quote) {
-          setQuotesList((prev) =>
-            prev.map((q) => (q.id === data.quote!.id ? data.quote! : q))
+        if (data.curiosity) {
+          setCuriositiesList((prev) =>
+            prev.map((c) => (c.id === data.curiosity!.id ? data.curiosity! : c))
           );
         }
       });
     } catch {
-      setQuotesList(prevQuotes);
-      showToast("Could not update favorite.");
+      setCuriositiesList(prevItems);
+      if (errorMessage) {
+        showToast(errorMessage);
+      }
     }
   };
 
-  const handleUpdateQuoteHighlight = async (quoteId: number, nextText: string) => {
-    const prevQuotes = quotesList;
-    setQuotesList((prev) =>
-      prev.map((q) => (q.id === quoteId ? { ...q, text: nextText } : q))
+  const handleToggleCuriosityFavorite = (item: CuriosityDTO) =>
+    patchCuriosityField(
+      item.id,
+      { isFavorite: !item.isFavorite },
+      { isFavorite: !item.isFavorite },
+      "Could not update bookmark."
     );
-    try {
-      await trackMutation(async () => {
-        const res = await fetch(`/api/quotes/${quoteId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: nextText }),
-        });
-        if (!res.ok) throw new Error("Failed");
-        const data = (await res.json().catch(() => ({}))) as {
-          quote?: QuoteDTO;
-          syncVersion?: number;
-        };
-        applySyncVersion(data.syncVersion);
-        if (data.quote) {
-          setQuotesList((prev) =>
-            prev.map((q) => (q.id === data.quote!.id ? data.quote! : q))
-          );
-        }
+
+  const handleToggleCuriosityDiscuss = (item: CuriosityDTO) =>
+    patchCuriosityField(
+      item.id,
+      { discussFlag: !item.discussFlag },
+      { discussFlag: !item.discussFlag },
+      "Could not update talk flag."
+    );
+
+  const handleMarkCuriositySeen = (curiosityId: number) =>
+    patchCuriosityField(curiosityId, { isSeen: true }, { isSeen: true }, "");
+
+  const handleUpdateCuriosityHighlight = (
+    curiosityId: number,
+    nextBody: string
+  ) =>
+    patchCuriosityField(
+      curiosityId,
+      { body: nextBody },
+      { body: nextBody },
+      "Could not save highlight."
+    );
+
+  const handleAddPlaceToBucket = async (item: CuriosityDTO) => {
+    await trackMutation(async () => {
+      const res = await fetch("/api/goals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: item.title,
+          notes: stripHighlightMarkers(item.body),
+          kind: "bucket",
+          category: "travel",
+          owner: "both",
+          completionMode: "together",
+        }),
       });
-    } catch {
-      setQuotesList(prevQuotes);
-      showToast("Could not save highlight.");
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        goal?: GoalDTO;
+        syncVersion?: number;
+      };
+      if (!res.ok || !data.goal) {
+        throw new Error(data.error || "Could not add place to bucket list.");
+      }
+      applySyncVersion(data.syncVersion);
+      setGoals((prev) => [data.goal!, ...prev]);
+      showToast("Added to Life Bucket List ✨");
+    });
+
+    if (!item.addedToBucket) {
+      await patchCuriosityField(
+        item.id,
+        { addedToBucket: true },
+        { addedToBucket: true },
+        ""
+      );
     }
   };
 
@@ -1437,7 +1493,7 @@ export function Workspace({
               { id: "bucket", label: "Life Bucket List", icon: Sparkles },
               { id: "memories", label: "Wins & Memories", icon: Trophy },
               ...(appMode === "single"
-                ? [{ id: "quotes", label: "Quiet Feed", icon: BookHeart } as const]
+                ? [{ id: "rabbithole", label: "Rabbit Hole", icon: Compass } as const]
                 : []),
             ] as const
           ).map(({ id, label, icon: Icon }) => (
@@ -1511,21 +1567,24 @@ export function Workspace({
             />
           )}
 
-          {appMode === "single" && tab === "quotes" && (
-            <QuotesFeedView
+          {appMode === "single" && tab === "rabbithole" && (
+            <RabbitHoleView
               currentUser={user}
-              quotes={quotesList}
-              onAddQuote={() => {
-                setEditingQuote(null);
-                setQuoteModalOpen(true);
+              items={curiositiesList}
+              onAdd={() => {
+                setEditingCuriosity(null);
+                setRabbitModalOpen(true);
               }}
-              onEditQuote={(q) => {
-                setEditingQuote(q);
-                setQuoteModalOpen(true);
+              onEdit={(item) => {
+                setEditingCuriosity(item);
+                setRabbitModalOpen(true);
               }}
-              onDeleteQuote={handleDeleteQuote}
-              onToggleFavorite={handleToggleQuoteFavorite}
-              onUpdateQuoteHighlight={handleUpdateQuoteHighlight}
+              onDelete={handleDeleteCuriosity}
+              onToggleFavorite={handleToggleCuriosityFavorite}
+              onToggleDiscuss={handleToggleCuriosityDiscuss}
+              onMarkSeen={handleMarkCuriositySeen}
+              onUpdateHighlight={handleUpdateCuriosityHighlight}
+              onAddPlaceToBucket={handleAddPlaceToBucket}
             />
           )}
         </div>
@@ -1539,7 +1598,7 @@ export function Workspace({
             { id: "bucket", label: "Bucket List", icon: Sparkles },
             { id: "memories", label: "Memories", icon: Trophy },
             ...(appMode === "single"
-              ? [{ id: "quotes", label: "Quiet Feed", icon: BookHeart } as const]
+              ? [{ id: "rabbithole", label: "Rabbit Hole", icon: Compass } as const]
               : []),
           ] as const
         ).map(({ id, label, icon: Icon }) => (
@@ -1586,14 +1645,15 @@ export function Workspace({
       />
 
       {appMode === "single" && (
-        <QuoteModal
-          open={quoteModalOpen}
-          editingQuote={editingQuote}
+        <RabbitHoleModal
+          open={rabbitModalOpen}
+          editingItem={editingCuriosity}
+          aiExpandAvailable={aiExpandAvailableState}
           onClose={() => {
-            setQuoteModalOpen(false);
-            setEditingQuote(null);
+            setRabbitModalOpen(false);
+            setEditingCuriosity(null);
           }}
-          onSave={handleSaveQuote}
+          onSave={handleSaveCuriosity}
         />
       )}
 

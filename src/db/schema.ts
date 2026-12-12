@@ -94,18 +94,39 @@ export const appMeta = sqliteTable("app_meta", {
   value: text("value").notNull(),
 });
 
-export const quotes = sqliteTable("quotes", {
+export const curiosities = sqliteTable("curiosities", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  text: text("text").notNull(),
-  category: text("category", {
-    enum: ["ambition", "writing", "slowness", "consistency", "grounding"],
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  topic: text("topic", {
+    enum: [
+      "ai_tech",
+      "healthcare",
+      "math_ideas",
+      "dream_places",
+      "origins",
+      "true_stories",
+      "mind_world",
+    ],
   })
     .notNull()
-    .default("grounding"),
-  author: text("author").notNull().default(""),
+    .default("mind_world"),
+  personalNote: text("personal_note").notNull().default(""),
+  sourceUrl: text("source_url"),
+  sourceType: text("source_type", { enum: ["curated", "manual", "auto"] })
+    .notNull()
+    .default("curated"),
+  imageUrl: text("image_url"),
   imageMimeType: text("image_mime_type"),
   imageData: text("image_data"),
   isFavorite: integer("is_favorite", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  discussFlag: integer("discuss_flag", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  isSeen: integer("is_seen", { mode: "boolean" }).notNull().default(false),
+  addedToBucket: integer("added_to_bucket", { mode: "boolean" })
     .notNull()
     .default(false),
   createdBy: text("created_by", { enum: ["user1", "user2"] })

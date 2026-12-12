@@ -3,9 +3,10 @@ import type {
   GoalCategory,
   GoalHorizon,
   GoalKind,
+  CuriositySourceType,
+  CuriosityTopic,
   GoalOwner,
   GoalStatus,
-  QuoteCategory,
 } from "./types";
 
 const KINDS = new Set<GoalKind>(["timeline", "bucket"]);
@@ -26,12 +27,19 @@ const HORIZONS = new Set<GoalHorizon>([
 const OWNERS = new Set<GoalOwner>(["both", "user1", "user2"]);
 const STATUSES = new Set<GoalStatus>(["dreaming", "in_progress", "done"]);
 const COMPLETION_MODES = new Set<CompletionMode>(["together", "each"]);
-const QUOTE_CATEGORIES = new Set<QuoteCategory>([
-  "ambition",
-  "writing",
-  "slowness",
-  "consistency",
-  "grounding",
+const CURIOSITY_TOPICS = new Set<CuriosityTopic>([
+  "ai_tech",
+  "healthcare",
+  "math_ideas",
+  "dream_places",
+  "origins",
+  "true_stories",
+  "mind_world",
+]);
+const CURIOSITY_SOURCE_TYPES = new Set<CuriositySourceType>([
+  "curated",
+  "manual",
+  "auto",
 ]);
 
 export function isGoalKind(v: unknown): v is GoalKind {
@@ -58,8 +66,30 @@ export function isCompletionMode(v: unknown): v is CompletionMode {
   return typeof v === "string" && COMPLETION_MODES.has(v as CompletionMode);
 }
 
-export function isQuoteCategory(v: unknown): v is QuoteCategory {
-  return typeof v === "string" && QUOTE_CATEGORIES.has(v as QuoteCategory);
+export function isCuriosityTopic(v: unknown): v is CuriosityTopic {
+  return typeof v === "string" && CURIOSITY_TOPICS.has(v as CuriosityTopic);
+}
+
+export function isCuriositySourceType(v: unknown): v is CuriositySourceType {
+  return (
+    typeof v === "string" &&
+    CURIOSITY_SOURCE_TYPES.has(v as CuriositySourceType)
+  );
+}
+
+export function sanitizeUrl(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const trimmed = v.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.toString().slice(0, 700);
+  } catch {
+    return null;
+  }
 }
 
 export function sanitizeRecurMonths(v: unknown): number | null {

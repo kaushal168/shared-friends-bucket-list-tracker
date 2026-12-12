@@ -1,13 +1,21 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { getSyncState, listQuotes, touchSyncState } from "@/db/queries";
-import { ensureQuotesSeeded } from "@/db/quotes-seed";
-import { quotes } from "@/db/schema";
+import {
+  getSyncState,
+  listCuriosities,
+  touchSyncState,
+} from "@/db/queries";
+import { ensureCuriositiesSeeded } from "@/db/curiosities-seed";
+import { curiosities } from "@/db/schema";
 import { getAppMode } from "@/lib/app-mode";
 import { stripHighlightMarkers } from "@/lib/highlights";
 import { validatePhotoPayload } from "@/lib/photo-validation";
 import { getCurrentSession } from "@/lib/session";
-import { isQuoteCategory, sanitizeText } from "@/lib/validation";
+import {
+  isCuriosityTopic,
+  sanitizeText,
+  sanitizeUrl,
+} from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -22,15 +30,19 @@ export async function GET() {
   }
 
   const db = await getDb();
-  await ensureQuotesSeeded(db);
+  await ensureCuriositiesSeeded(db);
 
   const [items, sync] = await Promise.all([
-    listQuotes(db),
+    listCuriosities(db),
     getSyncState(db, null),
   ]);
 
   return NextResponse.json(
-    { quotes: items, syncVersion: sync.version },
+    {
+      curiosities: items,
+      syncVersion: sync.version,
+      aiExpandAvailable: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
@@ -46,15 +58,18 @@ export async function POST(request: Request) {
   }
   if (session.user !== "user1") {
     return NextResponse.json(
-      { error: "Only User 1 can add new notes." },
+      { error: "Only User 1 can add new Rabbit Hole cards." },
       { status: 403 }
     );
   }
 
   let body: {
-    text?: unknown;
-    category?: unknown;
-    author?: unknown;
+    title?: unknown;
+    body?: unknown;
+    topic?: unknown;
+    personalNote?: unknown;
+    sourceUrl?: unknown;
+    imageUrl?: unknown;
     imageMimeType?: unknown;
     imageData?: unknown;
   };
@@ -64,18 +79,26 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const text = sanitizeText(body.text, 1200);
-  if (!stripHighlightMarkers(text).trim()) {
+  const title = sanitizeText(body.title, 180);
+  if (!title) {
     return NextResponse.json(
-      { error: "Quote text is required." },
+      { error: "A short hook title is required." },
       { status: 400 }
     );
   }
 
-  const category = isQuoteCategory(body.category)
-    ? body.category
-    : "grounding";
-  const author = sanitizeText(body.author, 80);
+  const storyBody = sanitizeText(body.body, 2000);
+  if (!stripHighlightMarkers(storyBody).trim()) {
+    return NextResponse.json(
+      { error: "Story text is required." },
+      { status: 400 }
+    );
+  }
+
+  const topic = isCuriosityTopic(body.topic) ? body.topic : "mind_world";
+  const personalNote = sanitizeText(body.personalNote, 240);
+  const sourceUrl = sanitizeUrl(body.sourceUrl);
+  const imageUrl = sanitizeUrl(body.imageUrl);
 
   let imageMimeType: string | null = null;
   let imageData: string | null = null;
@@ -93,18 +116,25 @@ export async function POST(request: Request) {
   }
 
   const db = await getDb();
-  await ensureQuotesSeeded(db);
+  await ensureCuriositiesSeeded(db);
 
   const now = new Date();
   const [created] = await db
-    .insert(quotes)
+    .insert(curiosities)
     .values({
-      text,
-      category,
-      author,
+      title,
+      body: storyBody,
+      topic,
+      personalNote,
+      sourceUrl,
+      sourceType: "manual",
+      imageUrl,
       imageMimeType,
       imageData,
       isFavorite: false,
+      discussFlag: false,
+      isSeen: false,
+      addedToBucket: false,
       createdBy: session.user,
       createdAt: now,
       updatedAt: now,
@@ -115,13 +145,20 @@ export async function POST(request: Request) {
 
   return NextResponse.json(
     {
-      quote: {
+      curiosity: {
         id: created.id,
-        text: created.text,
-        category: created.category,
-        author: created.author,
+        title: created.title,
+        body: created.body,
+        topic: created.topic,
+        personalNote: created.personalNote,
+        sourceUrl: created.sourceUrl,
+        sourceType: created.sourceType,
+        imageUrl: created.imageUrl,
         hasImage: Boolean(created.imageMimeType),
         isFavorite: created.isFavorite,
+        discussFlag: created.discussFlag,
+        isSeen: created.isSeen,
+        addedToBucket: created.addedToBucket,
         createdBy: created.createdBy,
         createdAt: created.createdAt.toISOString(),
         updatedAt: created.updatedAt.toISOString(),

@@ -1,13 +1,13 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { AppDatabase } from "./index";
-import { appMeta, goalPhotos, goals, goalSteps, quotes } from "./schema";
+import { appMeta, curiosities, goalPhotos, goals, goalSteps } from "./schema";
 import {
   normalizeGoalCategory,
   type AppUser,
+  type CuriosityDTO,
   type GoalDTO,
   type GoalPhotoDTO,
   type GoalStepDTO,
-  type QuoteDTO,
 } from "@/lib/types";
 
 function scopeByRoom(roomId: number | null) {
@@ -274,67 +274,86 @@ export async function deleteRoomSyncState(
   await db.delete(appMeta).where(eq(appMeta.key, syncMetaKey(roomId)));
 }
 
-export async function listQuotes(db: AppDatabase): Promise<QuoteDTO[]> {
-  const rows = await db
-    .select({
-      id: quotes.id,
-      text: quotes.text,
-      category: quotes.category,
-      author: quotes.author,
-      imageMimeType: quotes.imageMimeType,
-      isFavorite: quotes.isFavorite,
-      createdBy: quotes.createdBy,
-      createdAt: quotes.createdAt,
-      updatedAt: quotes.updatedAt,
-    })
-    .from(quotes)
-    .orderBy(desc(quotes.createdAt), desc(quotes.id));
-
-  return rows.map((q) => ({
-    id: q.id,
-    text: q.text,
-    category: q.category,
-    author: q.author,
-    hasImage: Boolean(q.imageMimeType),
-    isFavorite: q.isFavorite,
-    createdBy: q.createdBy,
-    createdAt: q.createdAt.toISOString(),
-    updatedAt: q.updatedAt.toISOString(),
-  }));
+interface CuriositySelectRow {
+  id: number;
+  title: string;
+  body: string;
+  topic: CuriosityDTO["topic"];
+  personalNote: string;
+  sourceUrl: string | null;
+  sourceType: CuriosityDTO["sourceType"];
+  imageUrl: string | null;
+  imageMimeType: string | null;
+  isFavorite: boolean;
+  discussFlag: boolean;
+  isSeen: boolean;
+  addedToBucket: boolean;
+  createdBy: CuriosityDTO["createdBy"];
+  createdAt: Date;
+  updatedAt: Date;
 }
 
-export async function getQuoteDto(
-  db: AppDatabase,
-  quoteId: number
-): Promise<QuoteDTO | null> {
+function mapCuriosityRow(c: CuriositySelectRow): CuriosityDTO {
+  return {
+    id: c.id,
+    title: c.title,
+    body: c.body,
+    topic: c.topic,
+    personalNote: c.personalNote,
+    sourceUrl: c.sourceUrl,
+    sourceType: c.sourceType,
+    imageUrl: c.imageUrl,
+    hasImage: Boolean(c.imageMimeType),
+    isFavorite: c.isFavorite,
+    discussFlag: c.discussFlag,
+    isSeen: c.isSeen,
+    addedToBucket: c.addedToBucket,
+    createdBy: c.createdBy,
+    createdAt: c.createdAt.toISOString(),
+    updatedAt: c.updatedAt.toISOString(),
+  };
+}
+
+const CURIOSITY_DTO_COLUMNS = {
+  id: curiosities.id,
+  title: curiosities.title,
+  body: curiosities.body,
+  topic: curiosities.topic,
+  personalNote: curiosities.personalNote,
+  sourceUrl: curiosities.sourceUrl,
+  sourceType: curiosities.sourceType,
+  imageUrl: curiosities.imageUrl,
+  imageMimeType: curiosities.imageMimeType,
+  isFavorite: curiosities.isFavorite,
+  discussFlag: curiosities.discussFlag,
+  isSeen: curiosities.isSeen,
+  addedToBucket: curiosities.addedToBucket,
+  createdBy: curiosities.createdBy,
+  createdAt: curiosities.createdAt,
+  updatedAt: curiosities.updatedAt,
+};
+
+export async function listCuriosities(
+  db: AppDatabase
+): Promise<CuriosityDTO[]> {
   const rows = await db
-    .select({
-      id: quotes.id,
-      text: quotes.text,
-      category: quotes.category,
-      author: quotes.author,
-      imageMimeType: quotes.imageMimeType,
-      isFavorite: quotes.isFavorite,
-      createdBy: quotes.createdBy,
-      createdAt: quotes.createdAt,
-      updatedAt: quotes.updatedAt,
-    })
-    .from(quotes)
-    .where(eq(quotes.id, quoteId))
+    .select(CURIOSITY_DTO_COLUMNS)
+    .from(curiosities)
+    .orderBy(desc(curiosities.createdAt), desc(curiosities.id));
+
+  return rows.map(mapCuriosityRow);
+}
+
+export async function getCuriosityDto(
+  db: AppDatabase,
+  curiosityId: number
+): Promise<CuriosityDTO | null> {
+  const rows = await db
+    .select(CURIOSITY_DTO_COLUMNS)
+    .from(curiosities)
+    .where(eq(curiosities.id, curiosityId))
     .limit(1);
 
-  const q = rows[0];
-  if (!q) return null;
-
-  return {
-    id: q.id,
-    text: q.text,
-    category: q.category,
-    author: q.author,
-    hasImage: Boolean(q.imageMimeType),
-    isFavorite: q.isFavorite,
-    createdBy: q.createdBy,
-    createdAt: q.createdAt.toISOString(),
-    updatedAt: q.updatedAt.toISOString(),
-  };
+  const c = rows[0];
+  return c ? mapCuriosityRow(c) : null;
 }

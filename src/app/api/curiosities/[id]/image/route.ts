@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { quotes } from "@/db/schema";
+import { curiosities } from "@/db/schema";
 import { getAppMode } from "@/lib/app-mode";
 import { getCurrentSession } from "@/lib/session";
 
@@ -19,19 +19,19 @@ export async function GET(
   }
 
   const { id } = await context.params;
-  const quoteId = Number(id);
-  if (!Number.isInteger(quoteId) || quoteId <= 0) {
-    return NextResponse.json({ error: "Invalid quote id" }, { status: 400 });
+  const curiosityId = Number(id);
+  if (!Number.isInteger(curiosityId) || curiosityId <= 0) {
+    return NextResponse.json({ error: "Invalid id" }, { status: 400 });
   }
 
   const db = await getDb();
   const rows = await db
     .select({
-      mimeType: quotes.imageMimeType,
-      data: quotes.imageData,
+      mimeType: curiosities.imageMimeType,
+      data: curiosities.imageData,
     })
-    .from(quotes)
-    .where(eq(quotes.id, quoteId))
+    .from(curiosities)
+    .where(eq(curiosities.id, curiosityId))
     .limit(1);
 
   const row = rows[0];

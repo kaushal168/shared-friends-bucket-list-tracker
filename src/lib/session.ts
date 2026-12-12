@@ -105,11 +105,6 @@ export async function getCurrentSession(): Promise<SessionData | null> {
   return session;
 }
 
-export async function getCurrentSessionUser(): Promise<AppUser | null> {
-  const session = await getCurrentSession();
-  return session ? session.user : null;
-}
-
 export function getSessionCookieOptions(maxAge = SESSION_TTL_SECONDS) {
   return {
     httpOnly: true,
