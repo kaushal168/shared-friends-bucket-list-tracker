@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Bookmark,
   Check,
+  CheckCheck,
   Compass,
   Dices,
   ExternalLink,
@@ -33,13 +34,13 @@ interface RabbitHoleViewProps {
   onDelete: (id: number) => void;
   onToggleFavorite: (item: CuriosityDTO) => void;
   onToggleDiscuss: (item: CuriosityDTO) => void;
-  onMarkSeen: (id: number) => void;
+  onToggleSeen: (item: CuriosityDTO) => void;
   onUpdateHighlight: (id: number, nextBody: string) => void;
   onAddPlaceToBucket: (item: CuriosityDTO) => Promise<void>;
 }
 
-type User1FilterMode = "all" | "unread" | "saved" | "discuss";
-type User2ViewMode = "discover" | "saved" | "discuss";
+type User1FilterMode = "all" | "unread" | "read" | "saved" | "discuss";
+type User2ViewMode = "discover" | "read" | "saved" | "discuss";
 
 function CuriosityMedia({
   item,
@@ -72,21 +73,26 @@ function CuriosityMedia({
 
 function pickRandomCandidate(
   pool: CuriosityDTO[],
-  seenSet: Set<number>,
+  browsedSet: Set<number>,
   excludeId?: number
 ): CuriosityDTO | null {
   if (pool.length === 0) return null;
 
-  const unreadOthers = pool.filter(
-    (i) => !i.isSeen && !seenSet.has(i.id) && i.id !== excludeId
+  const freshUnread = pool.filter(
+    (i) => !i.isSeen && !browsedSet.has(i.id) && i.id !== excludeId
   );
-  if (unreadOthers.length > 0) {
-    return unreadOthers[Math.floor(Math.random() * unreadOthers.length)];
+  if (freshUnread.length > 0) {
+    return freshUnread[Math.floor(Math.random() * freshUnread.length)];
   }
 
-  const unreadAny = pool.filter((i) => !i.isSeen && !seenSet.has(i.id));
-  if (unreadAny.length > 0) {
-    return unreadAny[Math.floor(Math.random() * unreadAny.length)];
+  const anyUnread = pool.filter((i) => !i.isSeen && i.id !== excludeId);
+  if (anyUnread.length > 0) {
+    return anyUnread[Math.floor(Math.random() * anyUnread.length)];
+  }
+
+  const singleUnread = pool.filter((i) => !i.isSeen);
+  if (singleUnread.length > 0) {
+    return singleUnread[Math.floor(Math.random() * singleUnread.length)];
   }
 
   const fallbackOthers = pool.filter((i) => i.id !== excludeId);
@@ -102,7 +108,7 @@ export function RabbitHoleView({
   onDelete,
   onToggleFavorite,
   onToggleDiscuss,
-  onMarkSeen,
+  onToggleSeen,
   onUpdateHighlight,
   onAddPlaceToBucket,
 }: RabbitHoleViewProps) {
@@ -113,28 +119,26 @@ export function RabbitHoleView({
   const [user2Mode, setUser2Mode] = useState<User2ViewMode>("discover");
   const [shuffledIds, setShuffledIds] = useState<number[] | null>(null);
   const [spotlightId, setSpotlightId] = useState<number | null>(null);
-  const [sessionSeenIds, setSessionSeenIds] = useState<Set<number>>(
-    () => new Set()
-  );
+  const [browsedIds, setBrowsedIds] = useState<Set<number>>(() => new Set());
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [bucketBusyId, setBucketBusyId] = useState<number | null>(null);
 
-  const isCardSeen = useCallback(
-    (item: CuriosityDTO) => item.isSeen || sessionSeenIds.has(item.id),
-    [sessionSeenIds]
-  );
-
   const counts = useMemo(() => {
     let unread = 0;
+    let read = 0;
     let saved = 0;
     let discuss = 0;
     for (const item of items) {
-      if (!isCardSeen(item)) unread += 1;
+      if (item.isSeen) {
+        read += 1;
+      } else {
+        unread += 1;
+      }
       if (item.isFavorite) saved += 1;
       if (item.discussFlag) discuss += 1;
     }
-    return { unread, saved, discuss };
-  }, [items, isCardSeen]);
+    return { unread, read, saved, discuss };
+  }, [items]);
 
   const topicPool = useMemo(() => {
     if (topicFilter === "all") return items;
@@ -142,11 +146,11 @@ export function RabbitHoleView({
   }, [items, topicFilter]);
 
   const topicUnreadCount = useMemo(
-    () => topicPool.filter((i) => !isCardSeen(i)).length,
-    [topicPool, isCardSeen]
+    () => topicPool.filter((i) => !i.isSeen).length,
+    [topicPool]
   );
 
-  // Pick and lock an initial spotlight card per filter so marking it seen does not jump frames.
+  // Pick and lock a deterministic initial spotlight card per topic filter.
   useEffect(() => {
     if (topicPool.length === 0) {
       if (spotlightId !== null) setSpotlightId(null);
@@ -156,7 +160,7 @@ export function RabbitHoleView({
       spotlightId !== null && topicPool.some((i) => i.id === spotlightId);
     if (stillValid) return;
 
-    const unread = topicPool.filter((i) => !i.isSeen && !sessionSeenIds.has(i.id));
+    const unread = topicPool.filter((i) => !i.isSeen);
     const pool = unread.length > 0 ? unread : topicPool;
     const now = new Date();
     const seed =
@@ -164,7 +168,7 @@ export function RabbitHoleView({
       (now.getMonth() + 1) * 100 +
       now.getDate();
     setSpotlightId(pool[seed % pool.length].id);
-  }, [topicPool, spotlightId, sessionSeenIds]);
+  }, [topicPool, spotlightId]);
 
   const surpriseItem = useMemo(() => {
     if (topicPool.length === 0) return null;
@@ -175,21 +179,6 @@ export function RabbitHoleView({
     return topicPool[0];
   }, [topicPool, spotlightId]);
 
-  // Mark whichever card surfaces in Surprise Me as read for this viewer only.
-  useEffect(() => {
-    if (!surpriseItem) return;
-    if (!canManage && user2Mode !== "discover") return;
-    if (surpriseItem.isSeen || sessionSeenIds.has(surpriseItem.id)) return;
-
-    setSessionSeenIds((prev) => {
-      if (prev.has(surpriseItem.id)) return prev;
-      const next = new Set(prev);
-      next.add(surpriseItem.id);
-      return next;
-    });
-    onMarkSeen(surpriseItem.id);
-  }, [surpriseItem, canManage, user2Mode, sessionSeenIds, onMarkSeen]);
-
   const handleSelectTopic = (nextTopic: CuriosityTopic | "all") => {
     setTopicFilter(nextTopic);
     const nextPool =
@@ -198,16 +187,30 @@ export function RabbitHoleView({
         : items.filter((item) => item.topic === nextTopic);
     const picked = pickRandomCandidate(
       nextPool,
-      sessionSeenIds,
+      browsedIds,
       surpriseItem?.id
     );
     setSpotlightId(picked ? picked.id : null);
   };
 
   const handleNextRandom = () => {
+    const nextBrowsed = new Set(browsedIds);
+    if (surpriseItem) {
+      nextBrowsed.add(surpriseItem.id);
+    }
+
+    const remainingFresh = topicPool.filter(
+      (i) => !i.isSeen && !nextBrowsed.has(i.id) && i.id !== surpriseItem?.id
+    );
+    const cycleSet = remainingFresh.length > 0 ? nextBrowsed : new Set<number>();
+    if (surpriseItem && remainingFresh.length === 0) {
+      cycleSet.add(surpriseItem.id);
+    }
+    setBrowsedIds(cycleSet);
+
     const picked = pickRandomCandidate(
       topicPool,
-      sessionSeenIds,
+      cycleSet,
       surpriseItem?.id
     );
     if (picked) {
@@ -239,6 +242,7 @@ export function RabbitHoleView({
       if (user2Mode === "discover") return [];
       return items.filter((item) => {
         if (topicFilter !== "all" && item.topic !== topicFilter) return false;
+        if (user2Mode === "read") return item.isSeen;
         if (user2Mode === "saved") return item.isFavorite;
         if (user2Mode === "discuss") return item.discussFlag;
         return false;
@@ -256,7 +260,8 @@ export function RabbitHoleView({
         return false;
       }
       if (topicFilter !== "all" && item.topic !== topicFilter) return false;
-      if (user1Mode === "unread" && isCardSeen(item)) return false;
+      if (user1Mode === "unread" && item.isSeen) return false;
+      if (user1Mode === "read" && !item.isSeen) return false;
       if (user1Mode === "saved" && !item.isFavorite) return false;
       if (user1Mode === "discuss" && !item.discussFlag) return false;
       return true;
@@ -277,7 +282,6 @@ export function RabbitHoleView({
     items,
     topicFilter,
     surpriseItem,
-    isCardSeen,
     shuffledIds,
   ]);
 
@@ -295,7 +299,7 @@ export function RabbitHoleView({
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {canManage
                 ? "AI, healthcare, deep ideas, dream places, food & word origins, and wild true stories."
-                : "One calm discovery at a time. Pick a topic or tap Next Surprise."}
+                : "One calm discovery at a time. Tap Mark Read when you finish one."}
             </p>
           </div>
 
@@ -344,6 +348,7 @@ export function RabbitHoleView({
               [
                 { id: "all", label: `All (${items.length})` },
                 { id: "unread", label: `Unread (${counts.unread})` },
+                { id: "read", label: `Read (${counts.read})` },
                 { id: "saved", label: `Saved (${counts.saved})` },
                 { id: "discuss", label: `Talk About This (${counts.discuss})` },
               ] as const
@@ -358,6 +363,7 @@ export function RabbitHoleView({
                     : "border-transparent bg-white/80 text-zinc-600 hover:bg-white hover:text-zinc-900 dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/15 dark:hover:text-white"
                 }`}
               >
+                {pill.id === "read" && <CheckCheck className="h-3 w-3" />}
                 {pill.id === "saved" && (
                   <Heart
                     className={`h-3 w-3 ${
@@ -380,6 +386,7 @@ export function RabbitHoleView({
                   id: "discover",
                   label: `Surprise Me (${counts.unread} unread)`,
                 },
+                { id: "read", label: `Read (${counts.read})` },
                 { id: "saved", label: `Saved (${counts.saved})` },
                 { id: "discuss", label: `Talk About This (${counts.discuss})` },
               ] as const
@@ -395,6 +402,7 @@ export function RabbitHoleView({
                 }`}
               >
                 {pill.id === "discover" && <Sparkles className="h-3 w-3" />}
+                {pill.id === "read" && <CheckCheck className="h-3 w-3" />}
                 {pill.id === "saved" && (
                   <Heart
                     className={`h-3 w-3 ${
@@ -510,6 +518,19 @@ export function RabbitHoleView({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
+                    onClick={() => onToggleSeen(surpriseItem)}
+                    className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                      surpriseItem.isSeen
+                        ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : "border-zinc-200/80 bg-white/80 text-zinc-600 hover:border-emerald-400 hover:text-emerald-700 dark:border-white/10 dark:bg-white/10 dark:text-zinc-300"
+                    }`}
+                  >
+                    <CheckCheck className="h-3.5 w-3.5" />
+                    {surpriseItem.isSeen ? "Read" : "Mark Read"}
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => onToggleFavorite(surpriseItem)}
                     className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition ${
                       surpriseItem.isFavorite
@@ -601,7 +622,7 @@ export function RabbitHoleView({
         </div>
       )}
 
-      {/* User 1 Full Deck OR User 2 Saved/Call List */}
+      {/* User 1 Full Deck OR User 2 Read / Saved / Call Lists */}
       {(canManage || user2Mode !== "discover") &&
         (deckItems.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-zinc-300/80 bg-white/50 p-10 text-center dark:border-white/15 dark:bg-white/5">
@@ -610,19 +631,25 @@ export function RabbitHoleView({
               {canManage
                 ? user1Mode === "unread"
                   ? "You read everything in the deck!"
-                  : user1Mode === "saved"
-                    ? "No saved cards yet"
-                    : user1Mode === "discuss"
-                      ? "No cards flagged for calls yet"
-                      : "No cards match those filters"
-                : user2Mode === "saved"
-                  ? "No saved discoveries yet"
-                  : "Nothing flagged for calls yet"}
+                  : user1Mode === "read"
+                    ? "No cards marked read yet"
+                    : user1Mode === "saved"
+                      ? "No saved cards yet"
+                      : user1Mode === "discuss"
+                        ? "No cards flagged for calls yet"
+                        : "No cards match those filters"
+                : user2Mode === "read"
+                  ? "No cards marked read yet"
+                  : user2Mode === "saved"
+                    ? "No saved discoveries yet"
+                    : "Nothing flagged for calls yet"}
             </p>
             <p className="mt-1 text-xs text-zinc-500">
               {canManage
                 ? "Reset filters to browse the full Rabbit Hole deck."
-                : "Tap Save or Talk About This on any Surprise Me card to keep it here."}
+                : user2Mode === "read"
+                  ? "Tap Mark Read on any Surprise Me card to collect your finished reads here."
+                  : "Tap Save or Talk About This on any Surprise Me card to keep it here."}
             </p>
             {(canManage
               ? user1Mode !== "all" || topicFilter !== "all"
@@ -648,7 +675,6 @@ export function RabbitHoleView({
             {deckItems.map((item) => {
               const meta = CURIOSITY_TOPIC_META[item.topic];
               const isConfirmingDelete = confirmDeleteId === item.id;
-              const seen = isCardSeen(item);
 
               return (
                 <motion.article
@@ -673,23 +699,23 @@ export function RabbitHoleView({
                       >
                         {meta.emoji} {meta.label}
                       </span>
-                      {canManage && !seen && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSessionSeenIds((prev) => {
-                              const next = new Set(prev);
-                              next.add(item.id);
-                              return next;
-                            });
-                            onMarkSeen(item.id);
-                          }}
-                          title="Click to mark as read"
-                          className="cursor-pointer rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
-                        >
-                          New · Mark Read
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => onToggleSeen(item)}
+                        title={
+                          item.isSeen
+                            ? "Marked read (click to move back to Unread)"
+                            : "Click to mark as read"
+                        }
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold transition ${
+                          item.isSeen
+                            ? "bg-zinc-200/80 text-zinc-600 hover:bg-zinc-300/70 dark:bg-white/10 dark:text-zinc-300"
+                            : "bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-300"
+                        }`}
+                      >
+                        <CheckCheck className="h-3 w-3" />
+                        {item.isSeen ? "Read" : "New · Mark Read"}
+                      </button>
                     </div>
 
                     {canManage && !isConfirmingDelete && (

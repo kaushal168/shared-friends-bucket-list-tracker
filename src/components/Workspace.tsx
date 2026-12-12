@@ -1234,8 +1234,15 @@ export function Workspace({
       "Could not update talk flag."
     );
 
-  const handleMarkCuriositySeen = (curiosityId: number) =>
-    patchCuriosityField(curiosityId, { isSeen: true }, { isSeen: true }, "");
+  const handleToggleCuriositySeen = (item: CuriosityDTO) => {
+    const nextSeen = !item.isSeen;
+    return patchCuriosityField(
+      item.id,
+      { isSeen: nextSeen },
+      { isSeen: nextSeen },
+      "Could not update read state."
+    );
+  };
 
   const handleUpdateCuriosityHighlight = (
     curiosityId: number,
@@ -1582,7 +1589,7 @@ export function Workspace({
               onDelete={handleDeleteCuriosity}
               onToggleFavorite={handleToggleCuriosityFavorite}
               onToggleDiscuss={handleToggleCuriosityDiscuss}
-              onMarkSeen={handleMarkCuriositySeen}
+              onToggleSeen={handleToggleCuriositySeen}
               onUpdateHighlight={handleUpdateCuriosityHighlight}
               onAddPlaceToBucket={handleAddPlaceToBucket}
             />
