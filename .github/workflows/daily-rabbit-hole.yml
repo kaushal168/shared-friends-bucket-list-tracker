@@ -9,6 +9,10 @@ on:
 jobs:
   curate-and-ingest:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: daily-rabbit-hole
+      cancel-in-progress: false
     permissions:
       contents: read
     steps:
@@ -25,4 +29,5 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           APP_BASE_URL: ${{ secrets.APP_BASE_URL || vars.APP_BASE_URL }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: node scripts/curate-daily-curiosities.mjs

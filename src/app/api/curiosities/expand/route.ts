@@ -121,40 +121,73 @@ export async function POST(request: Request) {
     "Return valid JSON ONLY with keys: title (catchy 1-2 line hook, max 160 chars), body (3-5 crisp sentences, max 900 chars), topic (exact one of: ai_tech, healthcare, math_ideas, dream_places, origins, true_stories, mind_world).",
   ].join(" ");
 
-  try {
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(15000),
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [{ text: `${systemPrompt}\n\n${userContent}` }],
-            },
-          ],
-          generationConfig: {
-            responseMimeType: "application/json",
-            temperature: 0.65,
-          },
-        }),
-      }
-    );
+  const models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"] as const;
+  const retryableStatuses = new Set([408, 429, 500, 502, 503, 504]);
+  let payload: {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  } | null = null;
+  let lastStatus = 502;
 
-    if (!geminiRes.ok) {
+  try {
+    outer: for (const model of models) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const geminiRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(12000),
+            body: JSON.stringify({
+              contents: [
+                {
+                  role: "user",
+                  parts: [{ text: `${systemPrompt}\n\n${userContent}` }],
+                },
+              ],
+              generationConfig: {
+                responseMimeType: "application/json",
+                temperature: 0.65,
+              },
+            }),
+          }
+        );
+
+        if (geminiRes.ok) {
+          payload = (await geminiRes.json()) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ text?: string }> };
+            }>;
+          };
+          break outer;
+        }
+
+        lastStatus = geminiRes.status;
+        if (geminiRes.status === 404) {
+          break; // Try next fallback model
+        }
+        if (!retryableStatuses.has(geminiRes.status)) {
+          break outer;
+        }
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+      }
+    }
+
+    if (!payload) {
       return NextResponse.json(
-        { error: "Could not expand right now. Try writing manually." },
-        { status: 502 }
+        {
+          error:
+            lastStatus === 503 || lastStatus === 429
+              ? "Gemini is temporarily busy. Wait a few seconds and click Expand again."
+              : "Could not expand right now. Try writing manually.",
+        },
+        { status: lastStatus === 503 || lastStatus === 429 ? 503 : 502 }
       );
     }
 
-    const payload = (await geminiRes.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
     const rawJsonText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!rawJsonText) {
       return NextResponse.json(

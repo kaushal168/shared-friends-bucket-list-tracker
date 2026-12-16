@@ -33,6 +33,114 @@ const BANNED_KEYWORDS = [
 const USER_AGENT =
   "OrbitRabbitHoleCurator/1.0 (https://github.com/kaushal168/shared-friends-bucket-list-tracker)";
 
+const GEMINI_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-2.5-flash-lite",
+];
+
+const RETRYABLE_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+
+class TransientUpstreamError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "TransientUpstreamError";
+  }
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseRetryAfterMs(res) {
+  const raw = res.headers.get("retry-after")?.trim();
+  if (!raw) return null;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(60_000, Math.round(seconds * 1000));
+  }
+  const dateMs = Date.parse(raw);
+  if (Number.isFinite(dateMs)) {
+    return Math.min(60_000, Math.max(0, dateMs - Date.now()));
+  }
+  return null;
+}
+
+function isRetryableNetworkError(err) {
+  if (!err || typeof err !== "object") return false;
+  const name = err.name ?? "";
+  return (
+    name === "AbortError" ||
+    name === "TimeoutError" ||
+    name === "TypeError" ||
+    String(err.message ?? "").toLowerCase().includes("fetch")
+  );
+}
+
+async function fetchWithBackoff(
+  url,
+  buildInit,
+  { label = "request", retries = 3, baseDelayMs = 5000, timeoutMs = 20_000 } = {}
+) {
+  let lastTransientErr = null;
+
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const init = typeof buildInit === "function" ? buildInit() : buildInit;
+      const res = await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+
+      if (res.ok) return res;
+
+      const bodySnippet = (await res.text().catch(() => "")).slice(0, 300);
+      if (!RETRYABLE_HTTP_STATUSES.has(res.status)) {
+        const err = new Error(`${label} failed (${res.status}): ${bodySnippet}`);
+        err.httpStatus = res.status;
+        throw err;
+      }
+
+      lastTransientErr = new TransientUpstreamError(
+        `${label} temporary error (${res.status}): ${bodySnippet}`
+      );
+
+      if (attempt < retries) {
+        const retryAfter = parseRetryAfterMs(res);
+        const jitter = Math.floor(Math.random() * 2000);
+        const waitMs =
+          retryAfter ??
+          Math.min(60_000, baseDelayMs * 2 ** attempt) + jitter;
+        console.warn(
+          `${label} returned ${res.status} (attempt ${attempt + 1}/${retries + 1}); waiting ${Math.round(waitMs / 1000)}s...`
+        );
+        await sleep(waitMs);
+      }
+    } catch (err) {
+      if (err instanceof TransientUpstreamError || isRetryableNetworkError(err)) {
+        lastTransientErr =
+          err instanceof TransientUpstreamError
+            ? err
+            : new TransientUpstreamError(
+                `${label} network/timeout error: ${err.message}`
+              );
+        if (attempt < retries) {
+          const jitter = Math.floor(Math.random() * 1500);
+          const waitMs = Math.min(60_000, baseDelayMs * 2 ** attempt) + jitter;
+          console.warn(
+            `${label} timed out/errored (attempt ${attempt + 1}/${retries + 1}); retrying in ${Math.round(waitMs / 1000)}s...`
+          );
+          await sleep(waitMs);
+          continue;
+        }
+      } else {
+        throw err;
+      }
+    }
+  }
+
+  throw lastTransientErr;
+}
+
 function stripHtml(raw) {
   return String(raw ?? "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -229,28 +337,50 @@ async function curateWithGemini(candidates, apiKey) {
     JSON.stringify(candidates, null, 2),
   ].join("\n");
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(25000),
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.6,
-        },
-      }),
-    }
-  );
+  let payload = null;
+  let lastModelErr = null;
 
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini error ${res.status}: ${errText.slice(0, 300)}`);
+  for (let idx = 0; idx < GEMINI_MODELS.length; idx++) {
+    const model = GEMINI_MODELS[idx];
+    const isPrimary = idx === 0;
+    try {
+      const res = await fetchWithBackoff(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        () => ({
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              temperature: 0.6,
+            },
+          }),
+        }),
+        {
+          label: `Gemini (${model})`,
+          retries: isPrimary ? 3 : 1,
+          baseDelayMs: 6000,
+          timeoutMs: 30_000,
+        }
+      );
+      payload = await res.json();
+      break;
+    } catch (err) {
+      lastModelErr = err;
+      // Skip unavailable fallback model IDs (404) or transient 503/429s to try the next model.
+      if (err instanceof TransientUpstreamError || err?.httpStatus === 404) {
+        console.warn(`Model ${model} unavailable (${err.message}); trying fallback if any...`);
+        continue;
+      }
+      throw err;
+    }
   }
 
-  const payload = await res.json();
+  if (!payload) {
+    throw lastModelErr ?? new TransientUpstreamError("All Gemini models unavailable.");
+  }
+
   const raw = payload.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!raw) throw new Error("Empty response from Gemini");
   const parsed = JSON.parse(raw);
@@ -303,27 +433,38 @@ async function main() {
   }
 
   const ingestUrl = `${baseUrl}/api/curiosities/ingest`;
-  const ingestRes = await fetch(ingestUrl, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${cronSecret}`,
-    },
-    signal: AbortSignal.timeout(15000),
-    body: JSON.stringify({ items: curated }),
-  });
+  const ingestRes = await fetchWithBackoff(
+    ingestUrl,
+    () => ({
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${cronSecret}`,
+      },
+      body: JSON.stringify({ items: curated }),
+    }),
+    {
+      label: "Ingest API",
+      retries: 2,
+      baseDelayMs: 3000,
+      timeoutMs: 20_000,
+    }
+  );
 
   const bodyText = await ingestRes.text();
-  if (!ingestRes.ok) {
-    throw new Error(
-      `Ingest failed (${ingestRes.status}): ${bodyText.slice(0, 300)}`
-    );
-  }
-
   console.log("Daily Rabbit Hole ingest succeeded:", bodyText);
 }
 
 main().catch((err) => {
+  if (
+    err instanceof TransientUpstreamError &&
+    process.env.GITHUB_EVENT_NAME === "schedule"
+  ) {
+    console.warn(
+      `::warning::Skipping today's Rabbit Hole drop after temporary upstream retries failed: ${err.message}`
+    );
+    process.exit(0);
+  }
   console.error(err);
   process.exit(1);
 });
