@@ -23,6 +23,7 @@ import {
   type GoalPhotoDTO,
   type UserNames,
 } from "@/lib/types";
+import { stripHighlightMarkers } from "@/lib/highlights";
 import { HighlightedText } from "./HighlightedText";
 
 interface MemoriesViewProps {
@@ -117,7 +118,13 @@ export function MemoriesView({
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const completed = useMemo(
-    () => goals.filter((g) => g.status === "done"),
+    () =>
+      goals.filter(
+        (g) =>
+          g.status === "done" &&
+          (stripHighlightMarkers(g.memoryNote ?? "").trim().length > 0 ||
+            (g.photos?.length ?? 0) > 0)
+      ),
     [goals]
   );
 
@@ -342,8 +349,8 @@ export function MemoriesView({
                   Your first shared win awaits!
                 </p>
                 <p className="mt-1 text-xs text-zinc-500">
-                  Check off any timeline goal or bucket-list dream to stamp a
-                  memory and add photos here.
+                  Add a memory note or photo to any completed win to display it
+                  on the Wall.
                 </p>
               </div>
             ) : (

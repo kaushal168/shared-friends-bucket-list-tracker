@@ -7,6 +7,8 @@ import type {
 } from "./types";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const FOURTEEN_DAYS_MS = 14 * 24 * 60 * 60 * 1000;
+const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface DeadlineRuleGoal {
   kind: GoalKind;
@@ -191,4 +193,60 @@ export function canDeleteGoal(
   }
 
   return { allowed: true };
+}
+
+/**
+ * Returns whole calendar-day delta between `targetDate` (YYYY-MM-DD) and `now`'s local calendar date:
+ * 0 => today, positive => days remaining, negative => days overdue.
+ */
+export function getCountdownDiffDays(
+  targetDate: string | null | undefined,
+  now = new Date(),
+): number | null {
+  const clean = targetDate?.trim();
+  if (!clean || !/^\d{4}-\d{2}-\d{2}$/.test(clean)) return null;
+
+  const [y, m, d] = clean.split("-").map(Number);
+  const targetUtc = Date.UTC(y, m - 1, d);
+  const check = new Date(targetUtc);
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() !== m - 1 ||
+    check.getUTCDate() !== d
+  ) {
+    return null;
+  }
+
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((targetUtc - todayUtc) / ONE_DAY_MS);
+}
+
+export function formatCountdownLabel(
+  targetDate: string | null | undefined,
+  now = new Date(),
+): string | null {
+  const diffDays = getCountdownDiffDays(targetDate, now);
+  if (diffDays === null) return null;
+  if (diffDays === 0) return "Due today";
+  if (diffDays > 0) return `${diffDays}d left`;
+  return `${Math.abs(diffDays)}d past`;
+}
+
+/**
+ * Timeline & Bucket List keep active goals and wins marked done within the last 14 days.
+ * Older completed wins move exclusively to Wins & Memories.
+ */
+export function isGoalRecentlyDoneOrActive(
+  goal: {
+    status: GoalStatus;
+    completedAt?: string | number | Date | null;
+    updatedAt: string | number | Date;
+  },
+  now = new Date(),
+): boolean {
+  if (goal.status !== "done") return true;
+  const rawTimestamp = goal.completedAt || goal.updatedAt;
+  const doneMs = new Date(rawTimestamp).getTime();
+  if (Number.isNaN(doneMs)) return false;
+  return now.getTime() - doneMs < FOURTEEN_DAYS_MS;
 }

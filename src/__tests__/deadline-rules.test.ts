@@ -3,7 +3,10 @@ import {
   addDaysToDateStr,
   canDeleteGoal,
   canEditTargetDate,
+  formatCountdownLabel,
+  getCountdownDiffDays,
   isGoalOverdue,
+  isGoalRecentlyDoneOrActive,
   isSameDayTargetLocked,
   resolveClientDateNow,
   toLocalDateStr,
@@ -154,5 +157,55 @@ describe("deadline, reschedule-lock, and anti-escape delete rules", () => {
     expect(fallback.getTime()).toBe(serverUtc.getTime());
     const invalidFallback = resolveClientDateNow("2026-02-30", serverUtc);
     expect(invalidFallback.getTime()).toBe(serverUtc.getTime());
+  });
+
+  it("formats countdown labels accurately using calendar dates without a +1 day shift", () => {
+    const morning = new Date("2026-12-17T08:15:00");
+    const lateNight = new Date("2026-12-17T23:50:00");
+
+    expect(getCountdownDiffDays("2026-12-17", morning)).toBe(0);
+    expect(formatCountdownLabel("2026-12-17", morning)).toBe("Due today");
+    expect(formatCountdownLabel("2026-12-17", lateNight)).toBe("Due today");
+
+    expect(formatCountdownLabel("2026-12-18", morning)).toBe("1d left");
+    expect(formatCountdownLabel("2026-12-16", morning)).toBe("1d past");
+    expect(formatCountdownLabel("2026-12-20", lateNight)).toBe("3d left");
+    expect(formatCountdownLabel(null, morning)).toBeNull();
+    expect(formatCountdownLabel("2026-02-30", morning)).toBeNull();
+  });
+
+  it("hides done goals older than 14 days while keeping active and recent wins", () => {
+    const now = new Date("2026-12-17T12:00:00Z");
+
+    expect(
+      isGoalRecentlyDoneOrActive(
+        { status: "in_progress", completedAt: null, updatedAt: "2026-10-01T00:00:00Z" },
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      isGoalRecentlyDoneOrActive(
+        { status: "dreaming", completedAt: null, updatedAt: "2026-10-01T00:00:00Z" },
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      isGoalRecentlyDoneOrActive(
+        { status: "done", completedAt: "2026-12-15T12:00:00Z", updatedAt: "2026-12-15T12:00:00Z" },
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      isGoalRecentlyDoneOrActive(
+        { status: "done", completedAt: "2026-12-03T12:00:00Z", updatedAt: "2026-12-16T00:00:00Z" },
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isGoalRecentlyDoneOrActive(
+        { status: "done", completedAt: null, updatedAt: "2026-12-01T12:00:00Z" },
+        now,
+      ),
+    ).toBe(false);
   });
 });

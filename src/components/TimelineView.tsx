@@ -25,7 +25,9 @@ import {
 } from "lucide-react";
 import {
   canDeleteGoal,
+  formatCountdownLabel,
   isGoalOverdue,
+  isGoalRecentlyDoneOrActive,
   isSameDayTargetLocked,
 } from "@/lib/deadline-rules";
 import { stripHighlightMarkers } from "@/lib/highlights";
@@ -77,18 +79,6 @@ interface TimelineViewProps {
   onUpdateNotes: (goalId: number, notes: string) => void;
 }
 
-function formatCountdown(targetDate: string | null): string | null {
-  if (!targetDate) return null;
-  const target = new Date(`${targetDate}T23:59:59`);
-  const diffDays = Math.ceil(
-    (target.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
-  );
-  if (Number.isNaN(diffDays)) return null;
-  if (diffDays === 0) return "Due today";
-  if (diffDays > 0) return `${diffDays}d left`;
-  return `${Math.abs(diffDays)}d past`;
-}
-
 function getGoalProgress(goal: GoalDTO): number {
   if (goal.status === "done") return 100;
   if (goal.steps.length > 0) {
@@ -130,6 +120,12 @@ export function TimelineView({
   const [focusedGoalId, setFocusedGoalId] = useState<number | null>(null);
   const focusTimerRef = useRef<number | null>(null);
   const scrollTimerRef = useRef<number | null>(null);
+  const lastStepTapRef = useRef<{ stepId: number; time: number } | null>(null);
+
+  const startEditingStep = (stepId: number, label: string) => {
+    setEditingStepId(stepId);
+    setEditingStepDraft(label);
+  };
 
   useEffect(() => {
     return () => {
@@ -179,6 +175,7 @@ export function TimelineView({
   const filtered = useMemo(() => {
     const list = goals.filter((g) => {
       if (g.kind !== "timeline") return false;
+      if (!isGoalRecentlyDoneOrActive(g)) return false;
       const effHorizon = getEffectiveHorizon(g);
       if (horizonFilter !== "all" && effHorizon !== horizonFilter) return false;
       if (catFilter !== "all" && g.category !== catFilter) return false;
@@ -452,7 +449,10 @@ export function TimelineView({
             const ownerTag = getOwnerShortTag(goal.owner, userNames);
             const effHorizon = getEffectiveHorizon(goal);
             const horizon = effHorizon ? HORIZON_META[effHorizon] : null;
-            const countdown = formatCountdown(goal.targetDate);
+            const countdown =
+              goal.status === "done"
+                ? null
+                : formatCountdownLabel(goal.targetDate);
             const totalSteps = goal.steps.length;
             const doneSteps = goal.steps.filter((s) => s.isDone).length;
             const progress = getGoalProgress(goal);
@@ -963,14 +963,36 @@ export function TimelineView({
                                 )}
                               </button>
                               <div
-                                onClick={() => {
+                                onDoubleClick={() => {
+                                  window.getSelection()?.removeAllRanges();
+                                  lastStepTapRef.current = null;
+                                  startEditingStep(step.id, step.label);
+                                }}
+                                onPointerUp={(e) => {
+                                  if (e.pointerType === "mouse") return;
                                   const sel = window.getSelection();
                                   if (sel && sel.toString().trim().length > 0) {
+                                    lastStepTapRef.current = null;
                                     return;
                                   }
-                                  onToggleStep(goal.id, step.id, !step.isDone);
+                                  const now = Date.now();
+                                  const prev = lastStepTapRef.current;
+                                  if (
+                                    prev &&
+                                    prev.stepId === step.id &&
+                                    now - prev.time < 320
+                                  ) {
+                                    lastStepTapRef.current = null;
+                                    startEditingStep(step.id, step.label);
+                                  } else {
+                                    lastStepTapRef.current = {
+                                      stepId: step.id,
+                                      time: now,
+                                    };
+                                  }
                                 }}
-                                className={`min-w-0 flex-1 cursor-pointer ${
+                                title="Double-click or double-tap to edit"
+                                className={`min-w-0 flex-1 touch-manipulation select-text ${
                                   step.isDone ? "line-through opacity-55" : ""
                                 }`}
                               >
@@ -1018,10 +1040,9 @@ export function TimelineView({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setEditingStepId(step.id);
-                                  setEditingStepDraft(step.label);
-                                }}
+                                onClick={() =>
+                                  startEditingStep(step.id, step.label)
+                                }
                                 aria-label="Edit step"
                                 className="p-0.5 text-zinc-400 hover:text-violet-600 dark:hover:text-violet-300"
                               >

@@ -26,6 +26,7 @@ import {
   type GoalStatus,
   type UserNames,
 } from "@/lib/types";
+import { isGoalRecentlyDoneOrActive } from "@/lib/deadline-rules";
 import { HighlightedText } from "./HighlightedText";
 
 type BucketSort = "status" | "updated" | "category" | "alpha";
@@ -103,6 +104,7 @@ export function BucketListView({
   const bucketGoals = useMemo(() => {
     const list = goals.filter((g) => {
       if (g.kind !== "bucket") return false;
+      if (!isGoalRecentlyDoneOrActive(g)) return false;
       if (catFilter !== "all" && g.category !== catFilter) return false;
       if (ownerFilter !== "all" && g.owner !== ownerFilter) return false;
       return true;
