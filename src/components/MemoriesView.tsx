@@ -42,6 +42,29 @@ interface GalleryEntry {
   goal: GoalDTO;
 }
 
+function hasGoalMemoryOrPhoto(goal: GoalDTO): boolean {
+  return (
+    stripHighlightMarkers(goal.memoryNote ?? "").trim().length > 0 ||
+    (goal.photos?.length ?? 0) > 0
+  );
+}
+
+function collectGalleryEntries(
+  goals: GoalDTO[],
+  archivedOnly: boolean
+): GalleryEntry[] {
+  const entries: GalleryEntry[] = [];
+  for (const g of goals) {
+    if (Boolean(g.isArchived) !== archivedOnly) continue;
+    for (const p of g.photos ?? []) {
+      entries.push({ photo: p, goal: g });
+    }
+  }
+  return entries.sort((a, b) =>
+    b.photo.createdAt.localeCompare(a.photo.createdAt)
+  );
+}
+
 function SmoothMemoryImage({
   src,
   alt,
@@ -111,37 +134,48 @@ export function MemoriesView({
   onDeletePhoto,
   onUpdateMemoryNote,
 }: MemoriesViewProps) {
-  const [subView, setSubView] = useState<"wall" | "gallery">("gallery");
+  const [subView, setSubView] = useState<"wall" | "gallery" | "archived">(
+    "gallery"
+  );
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [lightboxLoadedId, setLightboxLoadedId] = useState<number | null>(null);
   const lightboxImgRef = useRef<HTMLImageElement | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const completed = useMemo(
+  const wallGoals = useMemo(
     () =>
       goals.filter(
-        (g) =>
-          g.status === "done" &&
-          (stripHighlightMarkers(g.memoryNote ?? "").trim().length > 0 ||
-            (g.photos?.length ?? 0) > 0)
+        (g) => g.status === "done" && !g.isArchived && hasGoalMemoryOrPhoto(g)
       ),
     [goals]
   );
 
-  const galleryItems: GalleryEntry[] = useMemo(() => {
-    const entries: GalleryEntry[] = [];
-    for (const g of goals) {
-      for (const p of g.photos ?? []) {
-        entries.push({ photo: p, goal: g });
-      }
-    }
-    return entries.sort((a, b) =>
-      b.photo.createdAt.localeCompare(a.photo.createdAt)
-    );
-  }, [goals]);
+  const archivedGoals = useMemo(
+    () =>
+      goals.filter(
+        (g) =>
+          g.status === "done" && (g.isArchived || !hasGoalMemoryOrPhoto(g))
+      ),
+    [goals]
+  );
+
+  const displayedWins = subView === "archived" ? archivedGoals : wallGoals;
+
+  const galleryItems: GalleryEntry[] = useMemo(
+    () => collectGalleryEntries(goals, false),
+    [goals]
+  );
+
+  const archivedPhotoEntries: GalleryEntry[] = useMemo(
+    () => collectGalleryEntries(goals, true),
+    [goals]
+  );
+
+  const lightboxItems =
+    subView === "archived" ? archivedPhotoEntries : galleryItems;
 
   const activeEntry =
-    lightboxIndex !== null ? galleryItems[lightboxIndex] ?? null : null;
+    lightboxIndex !== null ? lightboxItems[lightboxIndex] ?? null : null;
 
   useEffect(() => {
     if (!activeEntry) return;
@@ -152,7 +186,7 @@ export function MemoriesView({
   }, [activeEntry]);
 
   const openLightboxForPhoto = (photoId: number) => {
-    const idx = galleryItems.findIndex((item) => item.photo.id === photoId);
+    const idx = lightboxItems.findIndex((item) => item.photo.id === photoId);
     if (idx >= 0) {
       setConfirmDelete(false);
       setLightboxIndex(idx);
@@ -161,51 +195,51 @@ export function MemoriesView({
 
   useEffect(() => {
     if (lightboxIndex === null) return;
-    if (galleryItems.length === 0) {
+    if (lightboxItems.length === 0) {
       setLightboxIndex(null);
       return;
     }
-    if (lightboxIndex >= galleryItems.length) {
-      setLightboxIndex(galleryItems.length - 1);
+    if (lightboxIndex >= lightboxItems.length) {
+      setLightboxIndex(lightboxItems.length - 1);
     }
-  }, [galleryItems.length, lightboxIndex]);
+  }, [lightboxItems.length, lightboxIndex]);
 
   // Preload previous & next lightbox photos so arrow navigation feels instant.
   useEffect(() => {
-    if (lightboxIndex === null || galleryItems.length <= 1) return;
+    if (lightboxIndex === null || lightboxItems.length <= 1) return;
     const prevIdx =
-      (lightboxIndex - 1 + galleryItems.length) % galleryItems.length;
-    const nextIdx = (lightboxIndex + 1) % galleryItems.length;
+      (lightboxIndex - 1 + lightboxItems.length) % lightboxItems.length;
+    const nextIdx = (lightboxIndex + 1) % lightboxItems.length;
     for (const idx of [prevIdx, nextIdx]) {
-      const target = galleryItems[idx];
+      const target = lightboxItems[idx];
       if (!target) continue;
       const preloader = new window.Image();
       preloader.src = `/api/photos/${target.photo.id}`;
     }
-  }, [lightboxIndex, galleryItems]);
+  }, [lightboxIndex, lightboxItems]);
 
   useEffect(() => {
     if (lightboxIndex === null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setLightboxIndex(null);
-      } else if (e.key === "ArrowRight" && galleryItems.length > 1) {
+      } else if (e.key === "ArrowRight" && lightboxItems.length > 1) {
         setConfirmDelete(false);
         setLightboxIndex((i) =>
-          i === null ? 0 : (i + 1) % galleryItems.length
+          i === null ? 0 : (i + 1) % lightboxItems.length
         );
-      } else if (e.key === "ArrowLeft" && galleryItems.length > 1) {
+      } else if (e.key === "ArrowLeft" && lightboxItems.length > 1) {
         setConfirmDelete(false);
         setLightboxIndex((i) =>
           i === null
             ? 0
-            : (i - 1 + galleryItems.length) % galleryItems.length
+            : (i - 1 + lightboxItems.length) % lightboxItems.length
         );
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [lightboxIndex, galleryItems.length]);
+  }, [lightboxIndex, lightboxItems.length]);
 
   return (
     <section className="space-y-5">
@@ -254,15 +288,20 @@ export function MemoriesView({
 
           <button
             type="button"
-            onClick={onToggleShowArchived}
-            title="Show or hide completed wins archived from Timeline Goals"
+            onClick={() => {
+              setSubView("archived");
+              if (!showArchived) {
+                onToggleShowArchived();
+              }
+            }}
+            title="Show completed wins without memories or photos and manually archived wins"
             className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-              showArchived
+              subView === "archived"
                 ? "border-violet-500 bg-violet-500/15 text-violet-700 dark:text-violet-200"
                 : "border-zinc-200 bg-white/80 text-zinc-600 hover:border-zinc-300 hover:bg-white hover:text-zinc-900 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300 dark:hover:border-white/20 dark:hover:bg-white/15 dark:hover:text-white"
             }`}
           >
-            {showArchived ? "Showing Archived Wins" : "Archived Wins"}
+            Archived Wins
           </button>
         </div>
       </div>
@@ -336,26 +375,29 @@ export function MemoriesView({
           </motion.div>
         ) : (
           <motion.div
-            key="wall-view"
+            key={subView === "archived" ? "archived-view" : "wall-view"}
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.18 }}
           >
-            {completed.length === 0 ? (
+            {displayedWins.length === 0 ? (
               <div className="rounded-3xl border border-dashed border-zinc-300/80 bg-white/50 p-10 text-center dark:border-white/15 dark:bg-white/5">
                 <Award className="mx-auto h-8 w-8 text-amber-500" />
                 <p className="font-display mt-3 text-base font-semibold">
-                  Your first shared win awaits!
+                  {subView === "archived"
+                    ? "No archived wins yet"
+                    : "Your first shared win awaits!"}
                 </p>
                 <p className="mt-1 text-xs text-zinc-500">
-                  Add a memory note or photo to any completed win to display it
-                  on the Wall.
+                  {subView === "archived"
+                    ? "Completed wins without a memory note or photo, plus manually archived wins, appear here."
+                    : "Add a memory note or photo to any completed win to display it on the Wall."}
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {completed.map((goal) => {
+                {displayedWins.map((goal) => {
                   const cat = getCategoryMeta(goal.category);
                   const dateLabel = goal.completedAt
                     ? new Date(goal.completedAt).toLocaleDateString(undefined, {
@@ -486,9 +528,9 @@ export function MemoriesView({
                     <p className="font-display truncate text-sm font-bold">
                       {activeEntry.goal.title}
                     </p>
-                    {galleryItems.length > 1 && (
+                    {lightboxItems.length > 1 && (
                       <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-zinc-300">
-                        {lightboxIndex + 1} / {galleryItems.length}
+                        {lightboxIndex + 1} / {lightboxItems.length}
                       </span>
                     )}
                   </div>
@@ -580,7 +622,7 @@ export function MemoriesView({
                   />
                 </AnimatePresence>
 
-                {galleryItems.length > 1 && (
+                {lightboxItems.length > 1 && (
                   <>
                     <button
                       type="button"
@@ -589,8 +631,8 @@ export function MemoriesView({
                         setLightboxIndex((i) =>
                           i === null
                             ? 0
-                            : (i - 1 + galleryItems.length) %
-                              galleryItems.length
+                            : (i - 1 + lightboxItems.length) %
+                              lightboxItems.length
                         );
                       }}
                       aria-label="Previous photo"
@@ -603,7 +645,7 @@ export function MemoriesView({
                       onClick={() => {
                         setConfirmDelete(false);
                         setLightboxIndex((i) =>
-                          i === null ? 0 : (i + 1) % galleryItems.length
+                          i === null ? 0 : (i + 1) % lightboxItems.length
                         );
                       }}
                       aria-label="Next photo"
